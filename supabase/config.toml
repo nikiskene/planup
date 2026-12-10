@@ -13,3 +13,8 @@ verify_jwt = false
 # inbound provider requests with WRXS_POSTMARK_INBOUND_TOKEN.
 [functions.wrxs-email-capture]
 verify_jwt = false
+
+# Verifies Supabase identity inside the handler; OAuth callback completion also
+# requires the initiating user, one-use state and PKCE verifier.
+[functions.wrxs-mailboxes]
+verify_jwt = false

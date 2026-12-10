@@ -1,5 +1,6 @@
 // src/pages/settings/SettingsPage.tsx
 import type { ReactNode } from 'react';
+import ConnectedMailboxesSettings from './ConnectedMailboxesSettings';
 import LeadTagsSettings from './LeadTagsSettings';
 import RelationshipStatusesSettings from './RelationshipStatusesSettings';
 import ServiceSettings from './ServiceSettings';
@@ -12,6 +13,7 @@ export default function SettingsPage({ children }: { children: ReactNode }) {
       <div className="mx-auto mt-6 max-w-3xl">
         <div className="space-y-6">
           <ServiceSettings />
+          <ConnectedMailboxesSettings />
           <LostAndFoundSettings />
           <LeadTagsSettings />
           <RelationshipStatusesSettings />

@@ -10,7 +10,14 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    // Microsoft mailbox codes belong to our connector, not Supabase sign-in.
+    // In particular, a cancelled Microsoft consent must not be consumed as an
+    // auth error or exchanged using an unrelated Supabase PKCE verifier.
+    detectSessionInUrl: typeof window === 'undefined' || window.location.pathname !== '/mailboxes/microsoft/callback',
+  },
+});
 
 // Pin queued writes to the account that started syncing, even if another tab signs in.
 export function createSessionClient(accessToken: string) {
