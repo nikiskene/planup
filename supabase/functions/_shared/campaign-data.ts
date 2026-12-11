@@ -10,6 +10,9 @@ export type Campaign = {
   mailbox_id: string | null;
   steps: Step[];
   sender_details: string;
+  after_send_add_tags?: string[];
+  after_send_remove_tags?: string[];
+  exclude_tag_ids?: string[];
   status: string;
   start_at: string;
   time_zone: string;
@@ -111,7 +114,20 @@ export function validateCampaign(
     throw new CampaignError('invalid_weekdays');
   const sender_details = typeof input.sender_details === 'string' ? input.sender_details.trim() : '';
   if (sender_details.length > 1000) throw new CampaignError('invalid_sender_details');
+  const tagIds = (key: string) => {
+    const value = input[key] ?? [];
+    if (!Array.isArray(value) || value.length > 20 || !value.every(uuid))
+      throw new CampaignError('invalid_campaign_tags');
+    return [...new Set(value as string[])];
+  };
+  const after_send_add_tags = tagIds('after_send_add_tags');
+  const after_send_remove_tags = tagIds('after_send_remove_tags');
+  if (after_send_add_tags.some((id) => after_send_remove_tags.includes(id)))
+    throw new CampaignError('conflicting_campaign_tags');
   return {
+    after_send_add_tags,
+    after_send_remove_tags,
+    exclude_tag_ids: tagIds('exclude_tag_ids'),
     name,
     kind,
     steps,
