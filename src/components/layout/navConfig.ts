@@ -14,6 +14,7 @@ import {
   Send,
   Mail,
   Building2,
+  BarChart3,
 } from 'lucide-react';
 import type { NavItem } from './navTypes';
 
@@ -36,5 +37,6 @@ export const CRM_NAV_ITEMS: NavItem[] = [
   { label: 'Companies', href: '/crm/companies', icon: Building2 },
   { label: 'Find prospects', href: '/crm/prospects', icon: Search },
   { label: 'Campaigns', href: '/crm/campaigns', icon: Send },
+  { label: 'Analytics', href: '/crm/analytics', icon: BarChart3 },
   { label: 'Opportunities', href: '/crm/deals', icon: HandCoins },
 ];

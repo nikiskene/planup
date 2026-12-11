@@ -22,6 +22,15 @@ export type Delivery = {
   accepted_at: string | null;
 };
 const errors: Record<string, string> = {
+  outcome_requires_send: 'Record a campaign outcome after the recipient has a submitted send.',
+  ai_not_configured: 'Add OPENAI_API_KEY in Supabase Secrets to enable AI analysis.',
+  ai_provider_unavailable:
+    'AI analysis could not complete. Check the OpenAI key, billing and model access, then try again.',
+  analysis_limit: 'Please wait a minute between reports. Up to 10 reports are available per user per day.',
+  analytics_empty: 'Create a campaign before generating an analysis.',
+  invalid_lesson: 'Add a hypothesis and the next experiment.',
+  invalid_tracking: 'Choose valid tracking options.',
+  invalid_experiment: 'Keep the experiment brief under 3,000 characters.',
   pause_before_editing: 'Pause this campaign before editing it.',
   pending_campaign_send:
     'A send is still pending or uncertain. Wait for it to finish, or resolve it in the recipient overview, then save again.',
