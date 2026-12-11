@@ -10,6 +10,7 @@ import {
   Settings,
   ShoppingCart,
   Users,
+  Search,
 } from 'lucide-react';
 import type { NavItem } from './navTypes';
 
@@ -23,6 +24,7 @@ export const WORK_NAV_ITEMS: NavItem[] = [
   { label: 'Opportunities', href: '/crm/deals', icon: HandCoins },
   { label: 'Notes', href: '/notes', icon: NotebookPen },
   { label: 'Leads', href: '/crm/contacts', icon: Users },
+  { label: 'Find prospects', href: '/crm/prospects', icon: Search },
   { label: 'QR Codes', href: '/qr', icon: QrCode },
   { label: 'Settings', href: '/settings', icon: Settings },
   { label: 'Feature requests', href: '/features', icon: Lightbulb },

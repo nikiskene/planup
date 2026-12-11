@@ -18,3 +18,7 @@ verify_jwt = false
 # requires the initiating user, one-use state and PKCE verifier.
 [functions.wrxs-mailboxes]
 verify_jwt = false
+
+# Verifies confirmed Supabase identity, workspace write access and account allowlist.
+[functions.wrxs-prospects]
+verify_jwt = false
