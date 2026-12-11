@@ -35,6 +35,7 @@ import CrmInteractions from './pages/crm/CrmInteractions';
 import CrmContactDetail from './pages/crm/CrmContactDetail';
 import CrmDeals from './pages/crm/deals/CrmDeals';
 import LeadsPage from './pages/crm/LeadsPage';
+import FindProspectsPage from './pages/crm/prospects/FindProspectsPage';
 import CompanyDetailPage from './pages/crm/companies/CompanyDetailPage';
 
 function HomeRedirect() {
@@ -153,6 +154,7 @@ function App() {
               />
 
               {/* CRM */}
+              <Route path="/crm/prospects" element={<AppPage><FindProspectsPage /></AppPage>} />
               <Route
                 path="/crm/contacts"
                 element={
