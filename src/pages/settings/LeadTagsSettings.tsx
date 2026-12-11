@@ -4,13 +4,14 @@ import { Check, Pencil, Tag, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { useToast } from '../../contexts/ToastContext';
 import { supabase } from '../../lib/supabase';
+import { deleteLeadTag } from '../../lib/leadTags';
 
 type LeadTag = { id: string; name: string; peopleCount: number };
 
 export default function LeadTagsSettings() {
-  const { activeWorkspaceId, membership } = useWorkspace();
+  const { activeWorkspaceId, membership, isOnlyShopping } = useWorkspace();
   const { showToast } = useToast();
-  const canManage = Boolean(membership?.can_manage_members);
+  const canManage = Boolean(membership && !isOnlyShopping && (membership.can_manage_members || ['owner','admin'].includes(membership.role)));
   const [tags, setTags] = useState<LeadTag[]>([]);
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState('');
@@ -64,19 +65,21 @@ export default function LeadTagsSettings() {
 
   const remove = async (tag: LeadTag) => {
     if (!activeWorkspaceId || !canManage) return;
-    if (tag.peopleCount > 0) { showToast(`Remove “${tag.name}” from its people before deleting it.`, 'error'); return; }
-    if (!confirm(`Delete the Lead tag “${tag.name}”?`)) return;
+    if (!confirm(`Delete “${tag.name}” and remove it from all leads carrying it? The leads are kept. Campaigns using this tag will have the rule removed; running campaigns will pause for settings review. Pending or uncertain sends must be resolved first.`)) return;
     setBusy(true);
-    const { error } = await supabase.from('crm_tags').delete().eq('workspace_id', activeWorkspaceId).eq('id', tag.id);
-    if (error) showToast(error.message || 'Failed to delete Lead tag', 'error');
-    else { showToast('Lead tag deleted', 'success'); await load(); }
+    try {
+      const result = await deleteLeadTag(activeWorkspaceId,tag.id);
+      showToast(`Tag deleted from ${result.leads} leads.${result.campaigns ? ` Review ${result.campaigns} affected campaign(s).` : ''}`, 'success');
+      await load();
+    } catch (cause) { showToast(cause instanceof Error ? cause.message : 'Failed to delete Lead tag', 'error'); }
+
     setBusy(false);
   };
 
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-6">
       <div className="mb-2 flex items-center gap-2"><Tag size={20} className="text-gray-700" /><h2 className="text-lg font-semibold text-gray-900">Lead tags</h2></div>
-      <p className="mb-5 text-sm text-gray-600">Organize people across Speakercoaching, Tours, IOBS, Private, and other Lead groups.</p>
+      <p className="mb-5 text-sm text-gray-600">Renaming a tag updates its name on every lead and campaign using it. Deleting removes it from all leads without deleting the leads; affected running campaigns pause for review.</p>
       {loading ? <p className="text-gray-600">Loading Lead tags…</p> : (
         <div className="mb-6 space-y-2">
           {tags.map((tag) => {
@@ -88,7 +91,7 @@ export default function LeadTagsSettings() {
                 <button type="button" onClick={() => setEditingId(null)} disabled={busy} className="rounded-lg border border-gray-200 bg-white p-2" title="Cancel"><X size={16} /></button>
               </> : <>
                 <button type="button" onClick={() => { setEditingId(tag.id); setEditingName(tag.name); }} className="rounded-lg border border-gray-200 bg-white p-2" title="Rename"><Pencil size={16} /></button>
-                <button type="button" onClick={() => remove(tag)} disabled={busy} className="rounded-lg border border-gray-200 bg-white p-2 disabled:opacity-50" title={tag.peopleCount ? 'Remove from people before deleting' : 'Delete'}><Trash2 size={16} /></button>
+                <button type="button" onClick={() => remove(tag)} disabled={busy} className="rounded-lg border border-gray-200 bg-white p-2 disabled:opacity-50" title="Delete tag from all leads"><Trash2 size={16} /></button>
               </>}</div> : null}
             </div>;
           })}

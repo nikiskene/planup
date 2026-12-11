@@ -7,6 +7,10 @@ type TagDatabase = {
     Tables: Record<string, never>;
     Views: Record<string, never>;
     Functions: {
+      wrxs_delete_lead_tag: {
+        Args: { p_workspace: string; p_tag: string };
+        Returns: { leads: number; campaigns: number };
+      };
       wrxs_bulk_lead_tags: {
         Args: { p_workspace: string; p_contacts: string[]; p_tags: string[]; p_mode: BulkTagMode };
         Returns: BulkTagResult;
@@ -28,5 +32,11 @@ export async function bulkEditLeadTags(
     p_mode: mode,
   });
   if (error) throw new Error(error.message || 'Unable to update lead tags.');
+  return data;
+}
+
+export async function deleteLeadTag(workspace: string, tag: string) {
+  const { data, error } = await client.rpc('wrxs_delete_lead_tag', { p_workspace: workspace, p_tag: tag });
+  if (error) throw new Error(error.message || 'Unable to delete Lead tag.');
   return data;
 }

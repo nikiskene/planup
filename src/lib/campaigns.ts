@@ -22,6 +22,14 @@ export type Delivery = {
   accepted_at: string | null;
 };
 const errors: Record<string, string> = {
+  pause_before_editing: 'Pause this campaign before editing it.',
+  pending_campaign_send:
+    'A send is still pending or uncertain. Wait for it to finish, or resolve it in the recipient overview, then save again.',
+  campaign_structure_locked:
+    'After launch, keep the same mailbox, campaign type, stages and A/B allocation. You can edit messages, tags and sending settings while paused.',
+  tag_deleted_review_settings:
+    'A campaign tag was deleted. Review the tag settings and save before resuming.',
+  campaign_archived: 'Restore this campaign from the archive before changing or resuming it.',
   invalid_campaign_tags: 'Choose up to 20 existing tags per setting from this workspace.',
   conflicting_campaign_tags: 'Choose different tags to add and remove.',
   workspace_access_required: 'Workspace write access is required.',

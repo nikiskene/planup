@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Send, ArrowLeft, Trash2, Eye, RefreshCw } from 'lucide-react';
+import { Plus, Send, ArrowLeft, Trash2, Eye, RefreshCw, Archive, RotateCcw } from 'lucide-react';
 import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
@@ -168,7 +168,7 @@ function Editor({
     setError('');
     setNotice('');
     try {
-      if (action === 'save' || action === 'launch' || action === 'add')
+      if (action === 'save' || action === 'launch' || action === 'add' || action === 'resume')
         await campaignRequest(workspace, {
           action: 'save',
           id,
@@ -180,7 +180,9 @@ function Editor({
       setRevision((v) => v + 1);
       setNotice(
         action === 'save'
-          ? 'Draft saved.'
+          ? draft.status === 'paused'
+            ? 'Changes saved. The campaign remains paused.'
+            : 'Draft saved.'
           : action === 'launch'
             ? 'Campaign launched. The scheduler will send within its sending window.'
             : action === 'add'
@@ -203,7 +205,8 @@ function Editor({
       </div>
     );
   const c = draft,
-    editable = detail.campaign.status === 'draft',
+    editable = ['draft', 'paused'].includes(detail.campaign.status) && !detail.campaign.archived_at,
+    draftAudience = detail.campaign.status === 'draft' && !detail.campaign.archived_at,
     recipients = detail.recipients,
     deliveries = detail.deliveries;
   const update = (values: Partial<Campaign>) => setDraft({ ...c, ...values });
@@ -255,7 +258,7 @@ function Editor({
           {editable ? (
             <>
               <button className={button} disabled={Boolean(busy)} onClick={() => void act('save')}>
-                Save draft
+                {draftAudience ? 'Save draft' : 'Save changes'}
               </button>
               <button
                 className={primary}
@@ -266,10 +269,11 @@ function Editor({
                   !c.mailbox_id ||
                   c.sender_details.trim().length < 10
                 }
-                onClick={() => setLaunch(true)}
+                onClick={() => (draftAudience ? setLaunch(true) : void act('resume'))}
               >
-                Review launch
+                {draftAudience ? 'Review launch' : 'Resume'}
               </button>
+              {!draftAudience && <button className={button} disabled={Boolean(busy)} onClick={() => void act('cancel')}>Cancel campaign</button>}
             </>
           ) : (
             <>
@@ -278,7 +282,7 @@ function Editor({
                   Pause
                 </button>
               )}
-              {detail.campaign.status === 'paused' && (
+              {detail.campaign.status === 'paused' && !detail.campaign.archived_at && (
                 <button
                   className={primary}
                   disabled={Boolean(busy) || !config.enabled}
@@ -287,7 +291,7 @@ function Editor({
                   Resume
                 </button>
               )}
-              {['paused', 'running'].includes(detail.campaign.status) && (
+              {!detail.campaign.archived_at && ['paused', 'running'].includes(detail.campaign.status) && (
                 <button className={button} disabled={Boolean(busy)} onClick={() => void act('cancel')}>
                   Cancel campaign
                 </button>
@@ -296,6 +300,24 @@ function Editor({
           )}
         </div>
       </div>
+      {detail.campaign.archived_at && (
+        <p className="mb-4 rounded-xl bg-gray-100 p-4 text-sm text-gray-700">
+          Archived campaign. Restore it from the Archived list to edit or resume it. Restoring does not start
+          sending.
+        </p>
+      )}
+      {detail.campaign.status === 'running' && (
+        <p className="mb-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
+          Pause this campaign to edit messages, tags or sending settings.
+        </p>
+      )}
+      {detail.campaign.status === 'paused' && !detail.campaign.archived_at && (
+        <p className="mb-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
+          You can edit messages, tags and sending settings. Save changes keeps the campaign paused; Resume
+          saves and starts sending again. Changes affect future sends; earlier emails, tags and Interactions
+          stay as recorded. The mailbox, audience, stages and A/B assignments stay fixed.
+        </p>
+      )}
       {!config.enabled && (
         <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
           Campaign editing is available. Scheduled sending is awaiting activation.
@@ -303,8 +325,11 @@ function Editor({
       )}
       {detail.campaign.error_code && (
         <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
-          Sending needs attention: {detail.campaign.error_code.replace(/_/g, ' ')}. Check the recipient details below
-          before resuming.
+          Sending needs attention:{' '}
+          {detail.campaign.error_code === 'tag_deleted_review_settings'
+            ? 'A tag used by this campaign was deleted. Review the tag settings and save before resuming.'
+            : detail.campaign.error_code.replace(/_/g, ' ')}
+          . Check the recipient details below before resuming.
         </p>
       )}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -361,6 +386,7 @@ function Editor({
             Send from
             <select
               value={c.mailbox_id || ''}
+              disabled={!draftAudience}
               onChange={(event) => update({ mailbox_id: event.target.value || null })}
               className={`${field} mt-2`}
             >
@@ -543,6 +569,7 @@ function Editor({
                       days after the previous email
                     </label>
                     <button
+                      disabled={!draftAudience}
                       aria-label={`Remove stage ${i + 1}`}
                       onClick={() => update({ steps: c.steps.filter((_, index) => index !== i) })}
                     >
@@ -597,7 +624,7 @@ function Editor({
             </div>
           ))}
         </fieldset>
-        {editable && c.kind === 'sequence' && (
+        {draftAudience && c.kind === 'sequence' && (
           <button
             className={`${button} mt-4`}
             disabled={Boolean(busy) || c.steps.length >= 10}
@@ -651,7 +678,7 @@ function Editor({
       )}
       <section className="mt-5 rounded-2xl border bg-white p-5">
         <h2 className="font-semibold">Audience</h2>
-        {editable && (
+        {draftAudience && (
           <>
             <div className="mt-4 flex flex-wrap gap-3">
               <select
@@ -747,9 +774,12 @@ function Editor({
                     {r.error_code ? ` · ${r.error_code.replace(/_/g, ' ')}` : ''}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-3 text-xs text-blue-700">
-                  {editable ? (
-                    <button disabled={Boolean(busy)} onClick={() => void act('remove', { recipient_id: r.id })}>
+                <div className={detail.campaign.archived_at ? 'hidden' : 'flex flex-wrap gap-3 text-xs text-blue-700'}>
+                  {draftAudience ? (
+                    <button
+                      disabled={Boolean(busy)}
+                      onClick={() => void act('remove', { recipient_id: r.id })}
+                    >
                       Remove
                     </button>
                   ) : (
@@ -819,6 +849,13 @@ function Editor({
   );
 }
 function Campaigns({ workspace }: { workspace: string }) {
+  const [archived, setArchived] = useState(false),
+    [status, setStatus] = useState(''),
+    [query, setQuery] = useState(''),
+    [page, setPage] = useState(0),
+    [hasMore, setHasMore] = useState(false),
+    [actionBusy, setActionBusy] = useState(''),
+    [notice, setNotice] = useState('');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]),
     [config, setConfig] = useState<Config>({ enabled: false, mailboxes: [], tags: [] }),
     [id, setId] = useState<string | null>(null),
@@ -830,12 +867,19 @@ function Campaigns({ workspace }: { workspace: string }) {
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      campaignRequest<{ campaigns: Campaign[] }>(workspace, { action: 'list' }),
+      campaignRequest<{ campaigns: Campaign[]; has_more?: boolean }>(workspace, {
+        action: 'list',
+        archived,
+        status,
+        q: query,
+        offset: page * 50,
+      }),
       campaignRequest<Config>(workspace, { action: 'config' }),
     ])
       .then(([list, cfg]) => {
         if (!cancelled) {
           setCampaigns(list.campaigns);
+          setHasMore(Boolean(list.has_more));
           setConfig(cfg);
           setError('');
         }
@@ -849,7 +893,44 @@ function Campaigns({ workspace }: { workspace: string }) {
     return () => {
       cancelled = true;
     };
-  }, [workspace, revision]);
+  }, [workspace, revision, archived, status, query, page]);
+  async function changeCampaign(campaign: Campaign, action: 'archive' | 'restore' | 'delete') {
+    if (actionBusy) return;
+    if (
+      action === 'delete' &&
+      !window.confirm(
+        `Delete “${campaign.name}”? It will disappear from your campaign lists and future sends will stop. Sent Interactions and duplicate-protection history are kept. This cannot be undone. An email already being sent cannot be recalled.`,
+      )
+    )
+      return;
+    if (
+      action === 'archive' &&
+      campaign.status === 'running' &&
+      !window.confirm(
+        `Archive “${campaign.name}” and pause future sends? An email already being sent cannot be recalled.`,
+      )
+    )
+      return;
+    setActionBusy(campaign.id);
+    setError('');
+    setNotice('');
+    try {
+      await campaignRequest(workspace, { action, id: campaign.id });
+      setNotice(
+        action === 'restore'
+          ? 'Campaign restored. Sending has not resumed.'
+          : action === 'archive'
+            ? 'Campaign archived. Future sends are paused.'
+            : 'Campaign deleted. Sent history and duplicate protection are retained.',
+      );
+      if (campaigns.length === 1 && page > 0) setPage((value) => value - 1);
+      else setRevision((value) => value + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to update campaign.');
+    } finally {
+      setActionBusy('');
+    }
+  }
   async function create(kind: CampaignKind) {
     setBusy(true);
     setError('');
@@ -916,34 +997,124 @@ function Campaigns({ workspace }: { workspace: string }) {
             Refresh
           </button>
         </div>
+        <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Campaign view">
+          {[false, true].map((value) => (
+            <button
+              key={String(value)}
+              aria-pressed={archived === value}
+              onClick={() => {
+                setArchived(value);
+                setPage(0);
+                setNotice('');
+              }}
+              className={archived === value ? primary : button}
+            >
+              {value ? 'Archived' : 'Current'}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <input
+            aria-label="Search campaigns"
+            placeholder="Search campaigns…"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(0);
+            }}
+            className={field}
+          />
+          <select
+            aria-label="Filter campaigns by status"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              setPage(0);
+            }}
+            className={field}
+          >
+            <option value="">All statuses</option>
+            {['running', 'draft', 'paused', 'completed', 'cancelled'].map((value) => (
+              <option key={value} value={value}>
+                {value[0].toUpperCase() + value.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
         {loading ? (
           <p className="mt-4 text-sm text-gray-500">Loading campaigns…</p>
         ) : campaigns.length ? (
           <ul className="mt-4 divide-y">
             {campaigns.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4">
                 <button
                   onClick={() => setId(c.id)}
-                  className="flex w-full items-center justify-between gap-3 py-4 text-left"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 py-4 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <Send size={17} className="text-gray-400" />
                     <span>
-                      <span className="block font-medium">{c.name}</span>
+                      <span className="block break-words font-medium">{c.name}</span>
                       <span className="mt-1 block text-xs text-gray-500">{labels[c.kind]}</span>
                     </span>
                   </span>
                   <span className="rounded-full bg-gray-100 px-3 py-1 text-xs capitalize">{c.status}</span>
                 </button>
+                <div className="flex shrink-0 gap-2 pb-3 sm:pb-0">
+                  <button
+                    disabled={Boolean(actionBusy)}
+                    onClick={() => void changeCampaign(c, archived ? 'restore' : 'archive')}
+                    aria-label={`${archived ? 'Restore' : 'Archive'} ${c.name}`}
+                    className={button}
+                  >
+                    {archived ? <RotateCcw size={16} /> : <Archive size={16} />}
+                    <span className="sr-only">{archived ? 'Restore' : 'Archive'}</span>
+                  </button>
+                  <button
+                    disabled={Boolean(actionBusy)}
+                    onClick={() => void changeCampaign(c, 'delete')}
+                    aria-label={`Delete ${c.name}`}
+                    className={`${button} text-red-700`}
+                  >
+                    <Trash2 size={16} />
+                    <span className="sr-only">Delete</span>
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         ) : (
           <p className="mt-4 text-sm text-gray-500">
-            Create your first campaign above. Drafts never send until you launch them.
+            {archived
+              ? 'No archived campaigns match this view.'
+              : 'No campaigns match this view. Create a campaign above or change your filters.'}
           </p>
         )}
+        {(page > 0 || hasMore) && (
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <button
+              className={button}
+              disabled={loading || page === 0}
+              onClick={() => setPage((value) => value - 1)}
+            >
+              Previous
+            </button>
+            <span className="text-xs text-gray-500">Page {page + 1}</span>
+            <button
+              className={button}
+              disabled={loading || !hasMore}
+              onClick={() => setPage((value) => value + 1)}
+            >
+              Next
+            </button>
+          </div>
+        )}
       </section>
+      {notice && (
+        <p role="status" className="mt-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-800">
+          {notice}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-700">
           {error}
