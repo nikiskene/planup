@@ -54,7 +54,8 @@ export default function SaveProspectsDialog({
         </label>
         <p className="mt-2 text-sm text-gray-500">
           Uses your existing Lead tags. Workspace managers can create a new name. Leave empty to save without a
-          category.
+          category. Existing leads can be selected again to add a category; their current tags and contact details are
+          kept.
         </p>
         {error && (
           <p role="alert" className="mt-3 text-sm text-red-700">
