@@ -1,6 +1,6 @@
 // src/pages/crm/contacts/PeoplePage.tsx
-import { useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Search, X, Tag, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useWorkspace } from '../../../contexts/WorkspaceContext';
@@ -10,6 +10,7 @@ import ContactsList from './ContactsList';
 import ContactModal from './ContactModal';
 import type { ContactRow } from './types';
 import { fullName, sanitizeUrl } from './utils';
+import { useCrmTags } from '../contactDetail/useCrmTags';
 import { useLeadStatuses } from '../useLeadStatuses';
 
 type StatusTab = string;
@@ -20,7 +21,9 @@ export function PeoplePage() {
   const navigate = useNavigate();
   const { activeWorkspaceId } = useWorkspace();
   const { showToast } = useToast();
-  const { contacts, loading, reload } = useCrmContacts(activeWorkspaceId, showToast);
+  const [tagId, setTagId] = useState('');
+  const { allTags, loadingTags, reloadAllTags } = useCrmTags(activeWorkspaceId, showToast);
+  const { contacts, loading, reload } = useCrmContacts(activeWorkspaceId, showToast, tagId || null);
   const { statuses } = useLeadStatuses(activeWorkspaceId, showToast);
   const [statusTab, setStatusTab] = useState<StatusTab>('in_progress');
   const [activityTab, setActivityTab] = useState<ActivityTab>('active');
@@ -31,6 +34,17 @@ export function PeoplePage() {
   const [form, setForm] = useState<Form>(emptyForm);
   const statusTabs = useMemo(() => [...statuses.map((status) => ({ value: status.key, label: status.name })),
     { value: 'unassigned', label: 'No status' }, { value: 'all', label: 'All' }], [statuses]);
+  useEffect(() => {
+    if (!loadingTags && tagId && !allTags.some((tag) => tag.id === tagId)) setTagId('');
+  }, [allTags, loadingTags, tagId]);
+  useEffect(() => {
+    const refresh = () => {
+      void reloadAllTags();
+      void reload();
+    };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [reload, reloadAllTags]);
   const rows = contacts as unknown as ContactRow[];
   const activityRows = useMemo(() => rows.filter((row) => row.is_active === (activityTab === 'active')), [rows, activityTab]);
   const counts = useMemo(() => Object.fromEntries(statusTabs.map((tab) => [tab.value, activityRows.filter((row) => tab.value === 'all' || (tab.value === 'unassigned' ? !row.lead_status : row.lead_status === tab.value)).length])), [activityRows, statusTabs]);
@@ -72,6 +86,43 @@ export function PeoplePage() {
     <div className="mx-auto max-w-5xl">
       <div className="mb-4 flex items-start justify-between gap-4"><div><h2 className="text-2xl font-semibold text-gray-900">People</h2><p className="mt-1 text-sm text-gray-600">Work through leads by relationship status.</p></div>
         <button onClick={() => { setForm({ ...emptyForm, isActive: activityTab === 'active' }); setShowNew(true); }} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 font-medium text-white"><Plus size={18} /> New person</button></div>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <label className="block min-w-0 flex-1 text-sm font-medium text-gray-700 sm:max-w-sm">
+          <span className="mb-2 flex items-center gap-2">
+            <Tag size={16} />
+            Filter by tag / category
+          </span>
+          <select
+            aria-label="Filter Leads by tag"
+            value={tagId}
+            disabled={loadingTags}
+            onChange={(event) => {
+              setTagId(event.target.value);
+              setStatusTab('all');
+            }}
+            className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm disabled:opacity-50"
+          >
+            <option value="">All tags / categories</option>
+            {allTags.map((tag) => (
+              <option key={tag.id} value={tag.id}>
+                {tag.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          disabled={loading || loadingTags}
+          onClick={() => {
+            void reloadAllTags();
+            void reload();
+          }}
+          className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium disabled:opacity-50"
+        >
+          <RefreshCw size={16} />
+          Refresh leads
+        </button>
+      </div>
       <div className="mb-4 overflow-x-auto"><div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-white">
         {statusTabs.map((tab) => <button key={tab.value} type="button" onClick={() => setStatusTab(tab.value)} className={`whitespace-nowrap border-r border-gray-200 px-4 py-2 text-sm font-medium last:border-r-0 ${statusTab === tab.value ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-50'}`}>{tab.label} <span className="ml-1 opacity-70">{counts[tab.value]}</span></button>)}
       </div></div>
