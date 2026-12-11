@@ -54,7 +54,7 @@ function fixture(patch: Partial<ProspectConfig> = {}) {
       return [cached] as T;
     }
     if (path.startsWith('wrxs_prospects?') && !init?.method) return [cached] as T;
-    if (path === 'rpc/wrxs_import_prospects')
+    if (path === 'rpc/wrxs_import_prospects_tagged')
       return { created: 1, existing: 0, saved: [{ person_id: '123', contact_id: 'contact' }] } as T;
     return [] as T;
   });
@@ -206,10 +206,10 @@ describe('LeadOcean server authorization and retrieval', () => {
       post({ action: 'import', person_ids: ['123'], user_id: 'attacker', email: 'fake@invalid.com' }),
     );
     expect(response.status).toBe(200);
-    expect(JSON.parse(String(f.calls.find((c) => c.path === 'rpc/wrxs_import_prospects')?.init?.body))).toEqual({
+    expect(JSON.parse(String(f.calls.find((c) => c.path === 'rpc/wrxs_import_prospects_tagged')?.init?.body))).toEqual({
       p_workspace: workspace,
       p_user: user,
-      p_people: ['123'],
+      p_people: ['123'], p_tag_name: null,
     });
     expect((await f.handle(post({ action: 'import', person_ids: Array(26).fill('123') }))).status).toBe(400);
   });

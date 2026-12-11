@@ -140,7 +140,7 @@ export function createProspectHandler(config: ProspectConfig, db: ProspectDb, re
       if (!m || !['owner', 'admin', 'contributor'].includes(m.role) || m.only_shopping || m.shopping_only)
         return reply({ error: 'workspace_access_required' }, 403);
       const available = Boolean(config.apiKey) && config.allowedWorkspaces.includes(workspace);
-      if (body.action === 'config') return reply({ available, ...(available ? { catalog: await catalog() } : {}) });
+      if (body.action === 'config') return reply({ available, ...(available ? { catalog: await catalog(), tags: await db(`crm_tags?workspace_id=eq.${workspace}&select=id,name&order=name`) } : {}) });
       if (!available) return reply({ error: 'workspace_not_enabled' }, 403);
       if (!['count', 'search', 'reveal', 'import'].includes(String(body.action)))
         return reply({ error: 'invalid_action' }, 400);
@@ -234,8 +234,8 @@ export function createProspectHandler(config: ProspectConfig, db: ProspectDb, re
         throw new ProspectError('invalid_selection');
       return reply(
         await db(
-          'rpc/wrxs_import_prospects',
-          json({ p_workspace: workspace, p_user: user.id, p_people: [...new Set(ids)] }),
+          'rpc/wrxs_import_prospects_tagged',
+          json({ p_workspace: workspace, p_user: user.id, p_people: [...new Set(ids)], p_tag_name: typeof body.tag_name === 'string' ? body.tag_name.trim().slice(0,80) : null }),
         ),
       );
     } catch (error) {

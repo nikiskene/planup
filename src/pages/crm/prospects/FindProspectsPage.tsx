@@ -4,6 +4,7 @@ import { Search, ExternalLink, Users, Check, Mail } from 'lucide-react';
 import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { prospectRequest, type Catalog, type Filters, type Prospect } from '../../../lib/prospects';
+import SaveProspectsDialog from './SaveProspectsDialog';
 import { prepareBrief } from './brief';
 type SearchResult = {
   people: Prospect[];
@@ -27,6 +28,8 @@ function FindProspects({ workspace }: { workspace: string }) {
     [available, setAvailable] = useState(false),
     [loading, setLoading] = useState(true),
     [retry, setRetry] = useState(0);
+  const [saveOpen, setSaveOpen] = useState(false),
+    [tags, setTags] = useState<{ id: string; name: string }[]>([]);
   const [brief, setBrief] = useState(''),
     [notes, setNotes] = useState<string[]>([]);
   const [titles, setTitles] = useState(''),
@@ -55,11 +58,14 @@ function FindProspects({ workspace }: { workspace: string }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    prospectRequest<{ available: boolean; catalog?: Catalog }>(workspace, { action: 'config' })
+    prospectRequest<{ available: boolean; catalog?: Catalog; tags?: { id: string; name: string }[] }>(workspace, {
+      action: 'config',
+    })
       .then((result) => {
         if (!cancelled) {
           setAvailable(result.available);
           setCatalog(result.catalog || null);
+          setTags(result.tags || []);
         }
       })
       .catch((cause) => {
@@ -179,7 +185,7 @@ function FindProspects({ workspace }: { workspace: string }) {
       setBusy('');
     }
   }
-  async function save() {
+  async function save(tag_name: string) {
     setBusy('import');
     setError('');
     setNotice('');
@@ -188,12 +194,13 @@ function FindProspects({ workspace }: { workspace: string }) {
         created: number;
         existing: number;
         saved: { person_id: string; contact_id: string }[];
-      }>(workspace, { action: 'import', person_ids: toSave.map((p) => p.person_id) });
+      }>(workspace, { action: 'import', tag_name, person_ids: toSave.map((p) => p.person_id) });
       const saved = new Map(result.saved.map((p) => [p.person_id, p.contact_id]));
       setPeople((current) =>
         current.map((p) => (saved.has(p.person_id) ? { ...p, contact_id: saved.get(p.person_id)! } : p)),
       );
       setSelected(new Set());
+      setSaveOpen(false);
       setNotice(
         `${result.created} new lead${result.created === 1 ? '' : 's'} saved. ${result.existing} already in your CRM. Existing contact details were preserved.`,
       );
@@ -450,7 +457,14 @@ function FindProspects({ workspace }: { workspace: string }) {
                       Retrieve work emails ({toReveal.length})
                     </span>
                   </button>
-                  <button className={primary} disabled={Boolean(busy) || !toSave.length} onClick={() => void save()}>
+                  <button
+                    className={primary}
+                    disabled={Boolean(busy) || !toSave.length}
+                    onClick={() => {
+                      setError('');
+                      setSaveOpen(true);
+                    }}
+                  >
                     {busy === 'import' ? 'Saving…' : `Save to Leads (${toSave.length})`}
                   </button>
                 </div>
@@ -571,6 +585,16 @@ function FindProspects({ workspace }: { workspace: string }) {
             </section>
           )}
         </>
+      )}
+      {saveOpen && (
+        <SaveProspectsDialog
+          tags={tags}
+          count={toSave.length}
+          busy={busy === 'import'}
+          error={error}
+          onSave={(name) => void save(name)}
+          onClose={() => setSaveOpen(false)}
+        />
       )}
       {notice && (
         <p role="status" className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">

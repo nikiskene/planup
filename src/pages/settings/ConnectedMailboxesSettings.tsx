@@ -1,3 +1,4 @@
+import SignatureEditor from './SignatureEditor';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ConnectedMailbox, MAILBOX_STATE_KEY, mailboxRequest } from '../../lib/mailboxes';
@@ -48,6 +49,7 @@ export default function ConnectedMailboxesSettings() {
      {mailbox.status === 'connected' && <button type="button" disabled={Boolean(busy) || !available} onClick={() => void act('test', mailbox.id)} className="text-blue-700 disabled:opacity-50">{busy === mailbox.id ? 'Working…' : 'Send test to myself'}</button>}
      <button type="button" disabled={Boolean(busy)} onClick={() => void act('disconnect', mailbox.id)} className="text-red-700 disabled:opacity-50">Disconnect</button>
     </div>
+    <SignatureEditor mailbox={mailbox}/>
    </li>)}</ul> : <p className="mt-4 text-sm text-gray-500">No mailboxes connected.</p>}
    {!available && !error && <p className="mt-3 text-sm text-gray-500">Microsoft email connections are awaiting activation.</p>}
    <div className="mt-4 flex flex-wrap items-center gap-4"><button type="button" disabled={Boolean(busy) || !available} onClick={() => void act('connect')} className="rounded-xl bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy === 'connect' ? 'Opening Microsoft…' : 'Connect Microsoft email'}</button><button type="button" disabled={Boolean(busy)} onClick={() => setRevision(value => value + 1)} className="text-sm text-blue-700 disabled:opacity-50">Refresh</button></div>

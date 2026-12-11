@@ -22,3 +22,10 @@ verify_jwt = false
 # Verifies confirmed Supabase identity, workspace write access and account allowlist.
 [functions.wrxs-prospects]
 verify_jwt = false
+
+[functions.wrxs-campaigns]
+verify_jwt = false
+
+# Authenticates the private scheduler secret independently of browser sessions.
+[functions.wrxs-campaign-worker]
+verify_jwt = false
