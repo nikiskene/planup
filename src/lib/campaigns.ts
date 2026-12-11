@@ -1,0 +1,57 @@
+import { supabase } from './supabase';
+export type { Campaign, Step, Variant, CampaignKind } from '../../supabase/functions/_shared/campaign-data';
+export type CampaignRecipient = {
+  id: string;
+  contact_id: string | null;
+  email: string;
+  data: Record<string, string>;
+  variant: number;
+  step: number;
+  status: string;
+  next_at: string;
+  first_sent_at: string | null;
+  error_code: string | null;
+};
+export type Delivery = {
+  id: string;
+  recipient_id: string;
+  step: number;
+  status: string;
+  error_code: string | null;
+  created_at: string;
+  accepted_at: string | null;
+};
+const errors: Record<string, string> = {
+  workspace_access_required: 'Workspace write access is required.',
+  edit_draft_only: 'Only draft campaigns can be edited.',
+  sending_not_ready: 'Scheduled sending is not ready yet.',
+  campaign_not_found: 'Campaign not found in your account.',
+  invalid_message: 'Each message needs a subject and body. Subjects must be a single line.',
+  unknown_placeholder: 'Use only the supported personalisation fields.',
+  invalid_limits: 'Daily limits must be 1–100; spacing must be 2–1440 minutes.',
+  invalid_window: 'The end of the sending window must be later than its start.',
+  mailbox_unavailable: 'Connect your own Microsoft mailbox in Settings.',
+  unknown_send_cannot_retry:
+    'This send has an uncertain outcome. Check Sent Items, then mark it sent or stop the recipient.',
+  invalid_name: 'Give your campaign a name.',
+  invalid_timezone: 'Enter a valid time zone, such as Europe/Vienna.',
+};
+export async function campaignRequest<T>(workspace: string | null, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('wrxs-campaigns', {
+    body: { ...body, ...(workspace ? { workspace_id: workspace } : {}) },
+  });
+  if (error) {
+    let code = '';
+    if ('context' in error && error.context instanceof Response) {
+      try {
+        code = (await error.context.json()).error;
+      } catch {
+        /* Safe fallback. */
+      }
+    }
+    throw new Error(
+      errors[code] || 'Unable to complete the campaign request. Check the campaign settings and try again.',
+    );
+  }
+  return data as T;
+}

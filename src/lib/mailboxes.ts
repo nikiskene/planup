@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
-export type ConnectedMailbox = { id: string; provider: 'microsoft'; email: string; display_name: string; status: 'connected' | 'reconnect_required'; connected_at: string; last_test_at: string | null };
-const messages: Record<string, string> = {
+export type ConnectedMailbox = { id: string; provider: 'microsoft'; signature_html?:string; email: string; display_name: string; status: 'connected' | 'reconnect_required'; connected_at: string; last_test_at: string | null };
+const messages: Record<string, string> = {invalid_signature:'Keep the signature under 12,000 characters and use secure image URLs.',
  setup_required: 'Microsoft email connections are awaiting activation.',
  unauthorized: 'Sign in to WRXS again, then retry.', confirm_email: 'Confirm your WRXS account email first.',
  expired_connection: 'This connection request expired or was already used. Please connect again.',

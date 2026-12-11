@@ -10,29 +10,20 @@ type Props = {
   secondaryItems?: NavItem[];
 };
 
-export default function MobileNav({
-  mainItems,
-  secondaryItems = [],
-}: Props) {
+export default function MobileNav({ mainItems, secondaryItems = [] }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
 
   const primaryItems = mainItems.slice(0, 4);
   const remainingMainItems = mainItems.slice(4);
 
-  const moreItems = [
-    ...remainingMainItems,
-    ...secondaryItems,
-  ];
+  const moreItems = [...remainingMainItems, ...secondaryItems];
 
   return (
     <>
       {moreOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/20 lg:hidden"
-          onClick={() => setMoreOpen(false)}
-        >
+        <div className="fixed inset-0 z-40 bg-black/20 lg:hidden" onClick={() => setMoreOpen(false)}>
           <div
-            className="absolute bottom-[73px] left-3 right-3 rounded-3xl border border-gray-200 bg-white p-3 shadow-xl"
+            className="absolute bottom-[73px] max-h-[75dvh] overflow-y-auto left-3 right-3 rounded-3xl border border-gray-200 bg-white p-3 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">
@@ -47,9 +38,7 @@ export default function MobileNav({
                   onClick={() => setMoreOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
-                      isActive
-                        ? 'bg-gray-950 text-white'
-                        : 'text-gray-600 hover:bg-gray-100'
+                      isActive ? 'bg-gray-950 text-white' : 'text-gray-600 hover:bg-gray-100'
                     }`
                   }
                 >
@@ -70,16 +59,12 @@ export default function MobileNav({
               to={item.href}
               className={({ isActive }) =>
                 `flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
-                  isActive
-                    ? 'text-gray-950'
-                    : 'text-gray-400'
+                  isActive ? 'text-gray-950' : 'text-gray-400'
                 }`
               }
             >
               <item.icon size={19} />
-              <span className="max-w-[68px] truncate">
-                {item.label}
-              </span>
+              <span className="max-w-[68px] truncate">{item.label}</span>
             </NavLink>
           ))}
 
@@ -87,9 +72,7 @@ export default function MobileNav({
             type="button"
             onClick={() => setMoreOpen((value) => !value)}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
-              moreOpen
-                ? 'text-gray-950'
-                : 'text-gray-400'
+              moreOpen ? 'text-gray-950' : 'text-gray-400'
             }`}
           >
             <MoreHorizontal size={20} />

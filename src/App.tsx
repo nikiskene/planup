@@ -35,6 +35,9 @@ import CrmInteractions from './pages/crm/CrmInteractions';
 import CrmContactDetail from './pages/crm/CrmContactDetail';
 import CrmDeals from './pages/crm/deals/CrmDeals';
 import LeadsPage from './pages/crm/LeadsPage';
+import MailSettingsPage from './pages/settings/MailSettingsPage';
+import CampaignsPage from './pages/crm/campaigns/CampaignsPage';
+import Unsubscribe from './pages/Unsubscribe';
 import FindProspectsPage from './pages/crm/prospects/FindProspectsPage';
 import CompanyDetailPage from './pages/crm/companies/CompanyDetailPage';
 
@@ -154,6 +157,9 @@ function App() {
               />
 
               {/* CRM */}
+              <Route path="/settings/mail" element={<AppPage><MailSettingsPage/></AppPage>}/>
+              <Route path="/unsubscribe" element={<Unsubscribe/>}/>
+              <Route path="/crm/campaigns" element={<AppPage><CampaignsPage/></AppPage>}/>
               <Route path="/crm/prospects" element={<AppPage><FindProspectsPage /></AppPage>} />
               <Route
                 path="/crm/contacts"

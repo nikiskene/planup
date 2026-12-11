@@ -25,6 +25,7 @@ export default function LeadsPage({ children, view }: Props) {
           </NavLink>
         </nav>
         <NavLink to="/crm/prospects" className="ml-4 inline-flex items-center text-sm font-medium text-blue-700">Find prospects with LeadOcean →</NavLink>
+        <NavLink to="/crm/campaigns" className="ml-4 inline-flex items-center text-sm font-medium text-blue-700">Campaigns →</NavLink>
       </div>
       {children}
     </div>
