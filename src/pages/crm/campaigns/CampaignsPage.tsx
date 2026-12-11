@@ -18,7 +18,11 @@ type Config = {
   mailboxes: { id: string; email: string; signature_html?: string }[];
   tags: { id: string; name: string }[];
 };
-type Detail = { campaign: Campaign; recipients: CampaignRecipient[]; deliveries: Delivery[] };
+type Detail = {
+  campaign: Campaign;
+  recipients: CampaignRecipient[];
+  deliveries: Delivery[];
+};
 const field = 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-gray-50';
 const button = 'rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium disabled:opacity-40';
 const primary = 'rounded-xl bg-gray-950 px-4 py-2 text-sm font-medium text-white disabled:opacity-40';
@@ -62,8 +66,8 @@ function LaunchDialog({
         <div>
           <dt className="text-gray-500">Audience</dt>
           <dd>
-            {count} recipients · {campaign.steps.length} stage{campaign.steps.length === 1 ? '' : 's'} ·{' '}
-            {labels[campaign.kind]}
+            {count} recipients · {campaign.steps.length} stage
+            {campaign.steps.length === 1 ? '' : 's'} · {labels[campaign.kind]}
           </dd>
         </div>
         <div>
@@ -164,8 +168,12 @@ function Editor({
     setError('');
     setNotice('');
     try {
-      if (action === 'save' || action === 'launch')
-        await campaignRequest(workspace, { action: 'save', id, campaign: draft });
+      if (action === 'save' || action === 'launch' || action === 'add')
+        await campaignRequest(workspace, {
+          action: 'save',
+          id,
+          campaign: draft,
+        });
       if (action !== 'save') await campaignRequest(workspace, { action, id, ...extra });
       setLaunch(false);
       setSelected(new Set());
@@ -176,7 +184,7 @@ function Editor({
           : action === 'launch'
             ? 'Campaign launched. The scheduler will send within its sending window.'
             : action === 'add'
-              ? 'Eligible contacts added. Duplicate, inactive and suppressed addresses are excluded.'
+              ? 'Eligible contacts added. Previously sent/tagged, duplicate, inactive and suppressed addresses are excluded.'
               : 'Campaign updated.',
       );
     } catch (cause) {
@@ -475,6 +483,37 @@ function Editor({
             </span>
           </label>
         </div>
+      </fieldset>
+      <fieldset disabled={!editable || Boolean(busy)} className="mt-5 rounded-2xl border bg-white p-5">
+        <legend className="px-2 font-semibold">After sending and duplicate protection</legend>
+        <p className="text-sm text-gray-600">
+          After Microsoft accepts the first email, record it in the lead’s Interactions and apply these tag
+          changes. Failed or uncertain sends keep their tags unchanged. Multistage follow-ups continue
+          normally.
+        </p>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          {(
+            [
+              ['after_send_add_tags', 'Add tags after sending'],
+              ['after_send_remove_tags', 'Remove tags after sending'],
+              ['exclude_tag_ids', 'Also exclude leads with these tags'],
+            ] as const
+          ).map(([key, label]) => (
+            <CampaignTagPicker
+              key={key}
+              label={label}
+              tags={config.tags}
+              selected={c[key] || []}
+              onChange={(ids) => update({ [key]: ids })}
+            />
+          ))}
+        </div>
+        <p className="mt-4 rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-900">
+          Tags added after sending also prevent repeat sends across campaigns in this workspace. Use the same
+          sent tag on every related campaign, for example “CES Campaign sent”. Protection is checked when
+          adding recipients and again before sending, by email address. New leads must be added to a draft
+          campaign; tag lists are not continuously imported.
+        </p>
       </fieldset>
       <section className="mt-5 rounded-2xl border bg-white p-5">
         <h2 className="font-semibold">{c.kind === 'sequence' ? 'Stages' : 'Message'}</h2>
@@ -919,4 +958,58 @@ export default function CampaignsPage() {
   return activeWorkspaceId ? (
     <Campaigns key={`${user?.id}:${activeWorkspaceId}`} workspace={activeWorkspaceId} />
   ) : null;
+}
+
+function CampaignTagPicker({
+  label,
+  tags,
+  selected,
+  onChange,
+}: {
+  label: string;
+  tags: { id: string; name: string }[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [query, setQuery] = useState('');
+  return (
+    <div>
+      <h3 className="text-sm font-medium">{label}</h3>
+      <input
+        aria-label={`Search ${label.toLowerCase()}`}
+        placeholder="Search tags…"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        className={`${field} mt-2`}
+      />
+      <div role="group" aria-label={label} className="mt-2 max-h-44 overflow-y-auto rounded-xl border p-2">
+        {tags
+          .filter((tag) => tag.name.toLowerCase().includes(query.trim().toLowerCase()))
+          .map((tag) => (
+            <label key={tag.id} className="flex items-center gap-2 p-2 text-sm">
+              <input
+                type="checkbox"
+                checked={selected.includes(tag.id)}
+                disabled={!selected.includes(tag.id) && selected.length >= 20}
+                onChange={(event) =>
+                  onChange(
+                    event.target.checked ? [...selected, tag.id] : selected.filter((id) => id !== tag.id),
+                  )
+                }
+              />
+              {tag.name}
+            </label>
+          ))}
+        {!tags.length && <p className="p-2 text-xs text-gray-500">Create Lead tags in Settings first.</p>}
+      </div>
+      <p className="mt-2 text-xs text-gray-500">
+        {selected.length
+          ? tags
+              .filter((tag) => selected.includes(tag.id))
+              .map((tag) => tag.name)
+              .join(', ')
+          : 'None selected'}
+      </p>
+    </div>
+  );
 }

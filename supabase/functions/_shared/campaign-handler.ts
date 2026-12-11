@@ -52,7 +52,10 @@ export function createCampaignHandler(
         signal: AbortSignal.timeout(15000),
       });
       if (!auth.ok) return reply({ error: 'unauthorized' }, 401);
-      const user = (await auth.json()) as { id: string; email_confirmed_at?: string };
+      const user = (await auth.json()) as {
+        id: string;
+        email_confirmed_at?: string;
+      };
       if (!user.id || !user.email_confirmed_at) return reply({ error: 'confirm_email' }, 403);
       if (!uuid(body.workspace_id)) return reply({ error: 'invalid_workspace' }, 400);
       const workspace = body.workspace_id;
@@ -136,6 +139,19 @@ export function createCampaignHandler(
           )[0]
         )
           throw new CampaignError('mailbox_unavailable');
+        const tagIds = [
+          ...new Set([
+            ...(values.after_send_add_tags || []),
+            ...(values.after_send_remove_tags || []),
+            ...(values.exclude_tag_ids || []),
+          ]),
+        ];
+        if (tagIds.length) {
+          const tags = await db<{ id: string }[]>(
+            `crm_tags?workspace_id=eq.${workspace}&id=in.(${tagIds.join(',')})&select=id`,
+          );
+          if (tags.length !== tagIds.length) throw new CampaignError('invalid_campaign_tags');
+        }
         const saved = await db<Campaign[]>(`wrxs_campaigns?id=eq.${campaign.id}&${scope}&status=eq.draft`, {
           ...json({ ...values, updated_at: new Date().toISOString() }, 'PATCH'),
           headers: { Prefer: 'return=representation' },

@@ -35,6 +35,9 @@ describe('campaign message and signature boundaries', () => {
     expect(validateCampaign(campaign as unknown as Record<string, unknown>).steps).toHaveLength(1);
     for (const patch of [
       { steps: [] },
+      { after_send_add_tags: ['not-a-uuid'] },
+      { after_send_add_tags: [rid], after_send_remove_tags: [rid] },
+      { exclude_tag_ids: Array(21).fill(rid) },
       { daily_limit: 101 },
       { window_start: 20, window_end: 9 },
       { time_zone: 'invented' },
@@ -45,6 +48,17 @@ describe('campaign message and signature boundaries', () => {
     expect(() =>
       validateCampaign({ ...campaign, steps: [{ delay_days: 0, variants: [{ subject: '', body: '' }] }] }, true),
     ).not.toThrow();
+    expect(
+      validateCampaign({
+        ...campaign,
+        after_send_add_tags: [rid, rid],
+        after_send_remove_tags: [did],
+      }),
+    ).toMatchObject({
+      after_send_add_tags: [rid],
+      after_send_remove_tags: [did],
+      exclude_tag_ids: [],
+    });
     expect(() => validateCampaign({ ...campaign, kind: 'ab' })).toThrow();
     expect(
       validateCampaign({

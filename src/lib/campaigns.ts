@@ -22,6 +22,8 @@ export type Delivery = {
   accepted_at: string | null;
 };
 const errors: Record<string, string> = {
+  invalid_campaign_tags: 'Choose up to 20 existing tags per setting from this workspace.',
+  conflicting_campaign_tags: 'Choose different tags to add and remove.',
   workspace_access_required: 'Workspace write access is required.',
   edit_draft_only: 'Only draft campaigns can be edited.',
   sending_not_ready: 'Scheduled sending is not ready yet.',
