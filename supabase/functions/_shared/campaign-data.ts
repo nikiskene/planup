@@ -23,6 +23,8 @@ export type Campaign = {
   interval_minutes: number;
   created_at: string;
   error_code?: string | null;
+  archived_at?: string | null;
+  deleted_at?: string | null;
 };
 export type Recipient = {
   id: string;

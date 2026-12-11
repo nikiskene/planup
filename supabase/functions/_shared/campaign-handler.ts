@@ -71,11 +71,27 @@ export function createCampaignHandler(
       )
         return reply({ error: 'workspace_access_required' }, 403);
       const scope = `workspace_id=eq.${workspace}&created_by=eq.${user.id}`;
-      if (body.action === 'list')
+      if (body.action === 'list') {
+        const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(Number(body.offset), 100000)) : 0;
+        const q =
+          typeof body.q === 'string'
+            ? body.q
+                .replace(/[^\p{L}\p{N} _-]/gu, '')
+                .slice(0, 80)
+                .trim()
+            : '';
+        const status = ['draft', 'running', 'paused', 'completed', 'cancelled'].includes(String(body.status))
+          ? String(body.status)
+          : '';
+        const campaigns = await db<Campaign[]>(
+          `wrxs_campaigns?${scope}&deleted_at=is.null&archived_at=${body.archived === true ? 'not.is.null' : 'is.null'}${status ? `&status=eq.${status}` : ''}${q ? '&name=ilike.' + encodeURIComponent('*' + q + '*') : ''}&order=created_at.desc,id.desc&limit=51&offset=${offset}`,
+        );
         return reply({
           enabled: config.enabled,
-          campaigns: await db(`wrxs_campaigns?${scope}&order=created_at.desc&limit=100`),
+          campaigns: campaigns.slice(0, 50),
+          has_more: campaigns.length > 50,
         });
+      }
       if (body.action === 'config') {
         const [mailboxes, tags] = await Promise.all([
           db(`wrxs_mailboxes?user_id=eq.${user.id}&status=eq.connected&select=id,email,signature_html`),
@@ -115,9 +131,19 @@ export function createCampaignHandler(
         return reply({ campaign: rows[0] });
       }
       if (!uuid(body.id)) return reply({ error: 'invalid_campaign' }, 400);
-      const rows = await db<Campaign[]>(`wrxs_campaigns?id=eq.${body.id}&${scope}&select=*`);
+      const rows = await db<Campaign[]>(
+        `wrxs_campaigns?id=eq.${body.id}&${scope}&deleted_at=is.null&select=*`,
+      );
       const campaign = rows[0];
       if (!campaign) return reply({ error: 'campaign_not_found' }, 404);
+      if (['archive', 'restore', 'delete'].includes(String(body.action))) {
+        await db(
+          'rpc/wrxs_campaign_lifecycle',
+          json({ p_id: campaign.id, p_workspace: workspace, p_user: user.id, p_action: body.action }),
+        );
+        return reply({ ok: true });
+      }
+      if (campaign.archived_at && body.action !== 'get') throw new CampaignError('campaign_archived');
       if (body.action === 'get') {
         const [recipients, deliveries] = await Promise.all([
           db(`wrxs_campaign_recipients?campaign_id=eq.${campaign.id}&select=${recipientFields}&order=email&limit=500`),
@@ -128,7 +154,7 @@ export function createCampaignHandler(
         return reply({ campaign, recipients, deliveries });
       }
       if (body.action === 'save') {
-        if (campaign.status !== 'draft') throw new CampaignError('edit_draft_only');
+        if (!['draft', 'paused'].includes(campaign.status)) throw new CampaignError('pause_before_editing');
         const values = validateCampaign(body.campaign as Record<string, unknown>, true);
         if (
           values.mailbox_id &&
@@ -152,12 +178,12 @@ export function createCampaignHandler(
           );
           if (tags.length !== tagIds.length) throw new CampaignError('invalid_campaign_tags');
         }
-        const saved = await db<Campaign[]>(`wrxs_campaigns?id=eq.${campaign.id}&${scope}&status=eq.draft`, {
-          ...json({ ...values, updated_at: new Date().toISOString() }, 'PATCH'),
-          headers: { Prefer: 'return=representation' },
-        });
-        if (!saved[0]) throw new CampaignError('edit_draft_only');
-        return reply({ campaign: saved[0] });
+        const result = await db<{ campaign?: Campaign; error?: string }>(
+          'rpc/wrxs_campaign_save',
+          json({ p_id: campaign.id, p_workspace: workspace, p_user: user.id, p_values: values }),
+        );
+        if (result.error) throw new CampaignError(result.error);
+        return reply(result);
       }
       if (body.action === 'add') {
         if (body.tag_id !== undefined && !uuid(body.tag_id)) throw new CampaignError('invalid_category');
@@ -187,8 +213,15 @@ export function createCampaignHandler(
       if (['launch', 'pause', 'resume', 'cancel'].includes(String(body.action))) {
         if ((body.action === 'launch' || body.action === 'resume') && !config.enabled)
           throw new CampaignError('sending_not_ready', 503);
-        if (body.action === 'launch') validateCampaign(campaign as unknown as Record<string, unknown>);
-        await db('rpc/wrxs_campaign_control', json({ p_id: campaign.id, p_user: user.id, p_action: body.action }));
+        if (body.action === 'launch' || body.action === 'resume') {
+          if (campaign.error_code === 'tag_deleted_review_settings')
+            throw new CampaignError('tag_deleted_review_settings');
+          validateCampaign(campaign as unknown as Record<string, unknown>);
+        }
+        await db(
+          'rpc/wrxs_campaign_control',
+          json({ p_id: campaign.id, p_user: user.id, p_action: body.action }),
+        );
         return reply({ ok: true });
       }
       if (body.action === 'stop' || body.action === 'review') {

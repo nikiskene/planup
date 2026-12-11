@@ -158,6 +158,34 @@ describe('campaign HTTP authorization', () => {
     expect(f.db.mock.calls[0][0]).toBe('rpc/wrxs_campaign_unsubscribe');
     expect((await f.handle(post({ action: 'list' }, 'https://evil.invalid'))).status).toBe(403);
   });
+  it('filters archived/deleted campaigns before pagination and keeps lifecycle actions scoped', async () => {
+    const f = fixture();
+    const list = await f.handle(post({action: 'list', archived: true, status: 'paused', q: 'CES', offset: 50}));
+    expect(list.status).toBe(200);
+    expect(f.db.mock.calls.find(([path]) => path.startsWith('wrxs_campaigns?'))?.[0]).toContain('deleted_at=is.null&archived_at=not.is.null&status=eq.paused&name=ilike.*CES*');
+    expect(f.db.mock.calls.find(([path]) => path.startsWith('wrxs_campaigns?'))?.[0]).toContain('limit=51&offset=50');
+    expect((await f.handle(post({action: 'archive', id: cid, user_id: 'other'}))).status).toBe(200);
+    const call = f.db.mock.calls.find(([path]) => path === 'rpc/wrxs_campaign_lifecycle');
+    expect(JSON.parse((call as unknown as [string, RequestInit])[1].body as string)).toEqual({p_id: cid, p_workspace: workspace, p_user: user, p_action: 'archive'});
+  });
+  it('blocks archived mutation and running edits, but saves paused settings through the atomic RPC', async () => {
+    const f = fixture();
+    f.db.mockImplementation(async <T>(path: string): Promise<T> => {
+      if (path.startsWith('workspace_members')) return [{role:'owner'}] as T;
+      if (path.startsWith('wrxs_campaigns?id')) return [{...campaign, status:'paused'}] as T;
+      if (path.startsWith('wrxs_mailboxes')) return [{id:mid}] as T;
+      if (path === 'rpc/wrxs_campaign_save') return {campaign:{...campaign,status:'paused'}} as T;
+      return [] as T;
+    });
+    const saved = await f.handle(post({action:'save', id:cid, campaign}));
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).campaign.status).toBe('paused');
+    expect(f.db.mock.calls.some(([path]) => path === 'rpc/wrxs_campaign_control')).toBe(false);
+    f.db.mockImplementation(async <T>(path: string): Promise<T> => (path.startsWith('workspace_members') ? [{role:'owner'}] : [{...campaign,status:'running'}]) as T);
+    expect((await f.handle(post({action:'save',id:cid,campaign}))).status).toBe(400);
+    f.db.mockImplementation(async <T>(path: string): Promise<T> => (path.startsWith('workspace_members') ? [{role:'owner'}] : [{...campaign,status:'paused',archived_at:'date'}]) as T);
+    expect((await f.handle(post({action:'resume',id:cid}))).status).toBe(400);
+  });
   it('does not expose raw database/provider messages', async () => {
     const f = fixture();
     f.db.mockRejectedValueOnce(new Error('private credential'));
