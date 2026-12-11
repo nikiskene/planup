@@ -1,10 +1,12 @@
+import { analyzeCampaigns, loadAnalytics, modelEvidence } from './campaign-analytics.ts';
+import { intents } from './campaign-insights.ts';
 import { CampaignError, uuid, validateCampaign, type Campaign } from './campaign-data.ts';
 import type { CampaignDb } from './campaign-worker.ts';
 const json = (body: unknown, method = 'POST'): RequestInit => ({ method, body: JSON.stringify(body) });
 const recipientFields =
   'id,campaign_id,contact_id,email,data,variant,step,status,next_at,first_sent_at,last_sent_at,error_code';
 export function createCampaignHandler(
-  config: { base: string; anon: string; appUrl: string; enabled: boolean },
+  config: { base: string; anon: string; appUrl: string; enabled: boolean; aiKey?: string; aiModel?: string },
   db: CampaignDb,
   request: typeof fetch = fetch,
 ) {
@@ -71,6 +73,75 @@ export function createCampaignHandler(
       )
         return reply({ error: 'workspace_access_required' }, 403);
       const scope = `workspace_id=eq.${workspace}&created_by=eq.${user.id}`;
+      if (body.action === 'analytics' || body.action === 'analyze') {
+        if (body.campaign_id !== undefined && body.campaign_id !== null && !uuid(body.campaign_id))
+          throw new CampaignError('invalid_campaign');
+        const campaignId = uuid(body.campaign_id) ? body.campaign_id : null;
+        let since: string | null = null;
+        if (typeof body.since === 'string') {
+          const value = new Date(body.since);
+          if (!Number.isFinite(value.getTime())) throw new CampaignError('invalid_schedule');
+          since = value.toISOString();
+        }
+        const data = await loadAnalytics(db, workspace, user.id, campaignId, since);
+        if (campaignId && !data.campaigns.length) throw new CampaignError('campaign_not_found', 404);
+        if (body.action === 'analytics') return reply({ ...data, ai_available: Boolean(config.aiKey) });
+        if (!config.aiKey) throw new CampaignError('ai_not_configured', 503);
+        if (!data.campaigns.length) throw new CampaignError('analytics_empty');
+        const reportId = await db<string | null>(
+          'rpc/wrxs_campaign_analysis_claim',
+          json({
+            p_workspace: workspace,
+            p_user: user.id,
+            p_campaign: campaignId,
+            p_excerpts: body.include_excerpts === true,
+          }),
+        );
+        if (!reportId) throw new CampaignError('analysis_limit', 429);
+        try {
+          if (campaignId) {
+            const previous = await loadAnalytics(db, workspace, user.id, null, null);
+            data.history = {
+              campaigns: previous.campaigns.filter((c) => c.id !== campaignId),
+              cohorts: previous.cohorts.filter((c) => c.campaign_id !== campaignId),
+            };
+            data.lessons = previous.lessons;
+          }
+          if (!campaignId) {
+            const ids = data.campaigns.slice(0, 20).map((c) => c.id);
+            const copies = await db<{ id: string; steps: Campaign['steps'] }[]>(
+              `wrxs_campaigns?${scope}&id=in.(${ids.join(',')})&select=id,steps`,
+            );
+            for (const campaign of data.campaigns)
+              campaign.steps = copies.find((c) => c.id === campaign.id)?.steps || null;
+          }
+          const model = config.aiModel || 'gpt-4.1-mini';
+          const report = await analyzeCampaigns(
+            config.aiKey,
+            model,
+            data,
+            body.include_excerpts === true,
+            request,
+          );
+          const evidenceScope = modelEvidence(data, body.include_excerpts === true).scope;
+          const result = {
+            report,
+            model,
+            basis: `${data.campaigns.length} campaigns; newest ${evidenceScope.campaigns_in_model} campaign breakdowns and ${evidenceScope.sent_revisions_in_model} sent revisions analyzed. ${body.include_excerpts === true ? 'Up to 20 redacted reply excerpts included.' : 'No raw reply excerpts shared.'} ${campaignId ? 'Prior campaign results and workspace lessons were included for comparison.' : ''}`,
+          };
+          await db(
+            `wrxs_campaign_analyses?id=eq.${reportId}&created_by=eq.${user.id}`,
+            json({ status: 'complete', result }, 'PATCH'),
+          );
+          return reply({ report: result });
+        } catch {
+          await db(
+            `wrxs_campaign_analyses?id=eq.${reportId}&created_by=eq.${user.id}`,
+            json({ status: 'failed' }, 'PATCH'),
+          );
+          throw new CampaignError('ai_provider_unavailable', 503);
+        }
+      }
       if (body.action === 'list') {
         const offset = Number.isInteger(body.offset) ? Math.max(0, Math.min(Number(body.offset), 100000)) : 0;
         const q =
@@ -143,7 +214,60 @@ export function createCampaignHandler(
         );
         return reply({ ok: true });
       }
-      if (campaign.archived_at && body.action !== 'get') throw new CampaignError('campaign_archived');
+      if (
+        campaign.archived_at &&
+        !['get', 'save_lesson', 'review_intent', 'save_outcome'].includes(String(body.action))
+      )
+        throw new CampaignError('campaign_archived');
+      if (body.action === 'save_lesson') {
+        const text = (key: string) =>
+          typeof body[key] === 'string' ? (body[key] as string).trim().slice(0, 3000) : '';
+        const hypothesis = text('hypothesis'),
+          observation = text('observation'),
+          next_test = text('next_test');
+        if (!hypothesis || !next_test) throw new CampaignError('invalid_lesson');
+        await db(
+          'wrxs_campaign_lessons',
+          json({ campaign_id: campaign.id, created_by: user.id, hypothesis, observation, next_test }),
+        );
+        return reply({ ok: true });
+      }
+      if (body.action === 'review_intent') {
+        if (!uuid(body.feedback_id) || !intents.includes(body.intent as (typeof intents)[number]))
+          throw new CampaignError('invalid_intent');
+        const rows = await db<{ id: string }[]>(
+          `wrxs_campaign_feedback?id=eq.${body.feedback_id}&campaign_id=eq.${campaign.id}&select=id`,
+        );
+        if (!rows[0]) throw new CampaignError('invalid_feedback');
+        await db(
+          `wrxs_campaign_feedback?id=eq.${rows[0].id}&campaign_id=eq.${campaign.id}`,
+          json({ intent: body.intent, reviewed: true }, 'PATCH'),
+        );
+        return reply({ ok: true });
+      }
+      if (body.action === 'save_outcome') {
+        if (
+          !uuid(body.recipient_id) ||
+          !['interested', 'meeting_booked', 'converted', 'not_interested', 'later', 'none'].includes(
+            String(body.outcome),
+          )
+        )
+          throw new CampaignError('invalid_outcome');
+        const rr = await db<{ id: string; first_sent_at: string | null }[]>(
+          `wrxs_campaign_recipients?id=eq.${body.recipient_id}&campaign_id=eq.${campaign.id}&select=id,first_sent_at`,
+        );
+        if (!rr[0]) throw new CampaignError('invalid_recipient');
+        if (!rr[0].first_sent_at) throw new CampaignError('outcome_requires_send');
+        await db(
+          'rpc/wrxs_campaign_outcome',
+          json({
+            p_recipient: rr[0].id,
+            p_outcome: body.outcome,
+            p_note: typeof body.note === 'string' ? body.note.slice(0, 2000) : '',
+          }),
+        );
+        return reply({ ok: true });
+      }
       if (body.action === 'get') {
         const [recipients, deliveries] = await Promise.all([
           db(`wrxs_campaign_recipients?campaign_id=eq.${campaign.id}&select=${recipientFields}&order=email&limit=500`),
@@ -151,7 +275,8 @@ export function createCampaignHandler(
             `wrxs_campaign_deliveries?campaign_id=eq.${campaign.id}&select=id,recipient_id,step,status,error_code,created_at,accepted_at&order=created_at.desc&limit=5000`,
           ),
         ]);
-        return reply({ campaign, recipients, deliveries });
+        const report = await loadAnalytics(db, workspace, user.id, campaign.id, null);
+        return reply({ campaign, recipients, deliveries, analytics_summary: report?.campaigns?.[0] || null });
       }
       if (body.action === 'save') {
         if (!['draft', 'paused'].includes(campaign.status)) throw new CampaignError('pause_before_editing');

@@ -1,0 +1,51 @@
+begin;
+insert into auth.users values('11111111-1111-4111-8111-111111111111');
+insert into public.workspaces(id,name,created_by)values('22222222-2222-4222-8222-222222222222','QA','11111111-1111-4111-8111-111111111111');
+insert into public.workspace_members(workspace_id,user_id,role)values('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','owner');
+insert into public.wrxs_mailboxes(id,user_id,account_id,email,encrypted_cache)values('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','account','sender@example.invalid','cipher');
+insert into public.crm_contacts(id,workspace_id,first_name,email)values('44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','Alex','lead@example.invalid');
+insert into public.crm_tags(id,workspace_id,name)values('55555555-5555-4555-8555-555555555555','22222222-2222-4222-8222-222222222222','Tour prospects');
+insert into public.crm_contact_tags(workspace_id,contact_id,tag_id)values('22222222-2222-4222-8222-222222222222','44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555');
+insert into public.wrxs_campaigns(id,workspace_id,created_by,mailbox_id,name,kind,steps,sender_details,time_zone,window_start,window_end,weekdays,start_at) values
+('66666666-6666-4666-8666-666666666666','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','QA sequence','sequence','[{"delay_days":0,"variants":[{"subject":"Hi","body":"Body"}]},{"delay_days":3,"variants":[{"subject":"Follow-up","body":"Body"}]}]','Example Company, postal address','UTC',0,24,array[0,1,2,3,4,5,6],now()-interval '1 day');
+
+set local role service_role;
+do $$declare result jsonb;prepared jsonb;d uuid;r uuid;token uuid;link uuid;wid uuid:='22222222-2222-4222-8222-222222222222';owner_id uuid:='11111111-1111-4111-8111-111111111111';cid uuid:='66666666-6666-4666-8666-666666666666';mid uuid:='33333333-3333-4333-8333-333333333333';begin
+ if has_table_privilege('authenticated','public.wrxs_campaign_events','select')or has_function_privilege('anon','public.wrxs_campaign_track(uuid,text,boolean,boolean)','execute')then raise exception 'Tracking data or RPC exposed';end if;
+ perform public.wrxs_campaign_add(cid,owner_id,array['44444444-4444-4444-8444-444444444444'::uuid]);
+ select id into r from public.wrxs_campaign_recipients where campaign_id=cid;
+ insert into public.wrxs_campaign_deliveries(campaign_id,recipient_id,step,status,message_id)values(cid,r,0,'submitting','fixture-message@wrxs.cc')returning id into d;
+ prepared:=public.wrxs_campaign_prepare(d,'Hi Alex','Original sent body','["https://example.com/ces"]');token:=(prepared->>'token')::uuid;link:=(prepared->'links'->0->>'id')::uuid;
+ if token is null or link is null then raise exception 'Tracking preparation incomplete';end if;
+ perform public.wrxs_campaign_prepare(d,'Changed','Changed','[]');
+ if not exists(select 1 from public.wrxs_campaign_deliveries where id=d and body='Original sent body')then raise exception 'Immutable snapshot overwritten';end if;
+ perform public.wrxs_campaign_track(token,'open',false);perform public.wrxs_campaign_track(token,'open',false);
+ perform public.wrxs_campaign_track(link,'click',true);perform public.wrxs_campaign_track(link,'click',false,false);
+ if(select count(*)from public.wrxs_campaign_events where delivery_id=d and kind='open')<>1 then raise exception 'Open dedupe failed';end if;
+ perform public.wrxs_campaign_finish(d,'accepted','Hi Alex','Original sent body');
+ result:=public.wrxs_campaign_analytics(wid,owner_id,cid,null);
+ if(result->'campaigns'->0->'metrics'->>'opened')::int<>1 or(result->'campaigns'->0->'metrics'->>'clicked')::int<>0 then raise exception 'Automated click counted as engagement';end if;
+ if public.wrxs_campaign_track(link,'click',false)<>'https://example.com/ces'then raise exception 'Stored redirect target lost';end if;
+ perform public.wrxs_campaign_feedback(mid,'reply-1','lead@example.invalid','replied',now(),array['fixture-message@wrxs.cc'],'Sounds good, when can we talk?','interested');
+ perform public.wrxs_campaign_feedback(mid,'reply-1','lead@example.invalid','replied',now(),array['fixture-message@wrxs.cc'],'Sounds good','interested');
+ if(select count(*)from public.wrxs_campaign_feedback where message_id='reply-1')<>1 then raise exception 'Reply dedupe failed';end if;
+ insert into public.wrxs_campaign_outcomes(recipient_id,outcome)values(r,'meeting_booked');
+ insert into public.wrxs_campaign_lessons(campaign_id,created_by,hypothesis,observation,next_test)values(cid,owner_id,'Shorter CTA','One reply','Test one question');
+ result:=public.wrxs_campaign_analytics(wid,owner_id,cid,null);
+ if(result->'campaigns'->0->'metrics'->>'replied')::int<>1 or(result->'campaigns'->0->'metrics'->>'clicked')::int<>1 or(result->'campaigns'->0->'metrics'->>'meetings')::int<>1 then raise exception 'Outcome or reply aggregation wrong';end if;
+ if result->'feedback'->0->>'attribution'<>'thread'or jsonb_array_length(result->'cohorts')<>1 or jsonb_array_length(result->'lessons')<>1 then raise exception 'Snapshot or thread evidence missing';end if;
+ if public.wrxs_campaign_analysis_claim(wid,owner_id,cid,false)is null then raise exception 'Analysis claim unavailable';end if;
+ if public.wrxs_campaign_analysis_claim(wid,owner_id,cid,false)is not null then raise exception 'Analysis rate cap ignored';end if;
+ -- A second accepted campaign to the same address makes headerless replies ambiguous.
+ insert into public.wrxs_campaigns(id,workspace_id,created_by,mailbox_id,name,kind,steps)select '66666666-6666-4666-8666-666666666667',wid,owner_id,mid,'Second campaign','regular','[{"delay_days":0,"variants":[{"subject":"Hi","body":"Body"}]}]';
+ insert into public.wrxs_campaign_recipients(campaign_id,workspace_id,contact_id,email,data,first_sent_at)values('66666666-6666-4666-8666-666666666667',wid,'44444444-4444-4444-8444-444444444444','lead@example.invalid','{}',now());
+ perform public.wrxs_campaign_feedback(mid,'reply-2','lead@example.invalid','replied',now(),'{}','Can you send more?','question');
+ if not exists(select 1 from public.wrxs_campaign_feedback where message_id='reply-2'and attribution='ambiguous'and campaign_id is null)then raise exception 'Ambiguous reply wrongly attributed';end if;
+ result:=public.wrxs_campaign_analytics(wid,owner_id,null,null);
+ if(result->>'ambiguous_replies')::int<>1 then raise exception 'Ambiguity not visible';end if;
+ begin perform public.wrxs_campaign_analytics(wid,gen_random_uuid(),null,null);raise exception 'Foreign analytics exposed';exception when raise_exception then if sqlerrm='Foreign analytics exposed'then raise;end if;end;
+ result:=public.wrxs_campaign_analytics(wid,owner_id,gen_random_uuid(),null);if jsonb_array_length(result->'campaigns')<>0 then raise exception 'Foreign campaign scope exposed';end if;
+end $$;
+reset role;
+rollback;
+select 'PASS: tracking prepare/snapshot immutability; dedupe; scanner and HEAD exclusion; secure stored redirect; exact-thread reply credit; ambiguity; outcomes; cohort/time/link/lesson aggregates; AI rate cap; workspace isolation and private events' result;

@@ -1,3 +1,4 @@
+import type { AnalyticsCampaign } from '../../../../supabase/functions/_shared/campaign-analytics-types';
 import DOMPurify from 'dompurify';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,6 +20,7 @@ type Config = {
   tags: { id: string; name: string }[];
 };
 type Detail = {
+  analytics_summary?: AnalyticsCampaign | null;
   campaign: Campaign;
   recipients: CampaignRecipient[];
   deliveries: Delivery[];
@@ -227,7 +229,9 @@ function Editor({
     return {
       audience: rr.length,
       accepted: rr.filter((r) => r.first_sent_at).length,
-      replies: rr.filter((r) => r.status === 'replied').length,
+      replies:
+        detail.analytics_summary?.variants.find((v) => v.variant === variant)?.replied ??
+        rr.filter((r) => r.status === 'replied').length,
       bounces: rr.filter((r) => r.status === 'bounced').length,
     };
   };
@@ -245,6 +249,9 @@ function Editor({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link className={button} to={`/crm/analytics?campaign=${id}`}>
+            Analytics
+          </Link>
           <button className={button} disabled={Boolean(busy)} onClick={() => setRevision((v) => v + 1)}>
             <RefreshCw size={16} />
             <span className="sr-only">Refresh campaign</span>
@@ -273,7 +280,11 @@ function Editor({
               >
                 {draftAudience ? 'Review launch' : 'Resume'}
               </button>
-              {!draftAudience && <button className={button} disabled={Boolean(busy)} onClick={() => void act('cancel')}>Cancel campaign</button>}
+              {!draftAudience && (
+                <button className={button} disabled={Boolean(busy)} onClick={() => void act('cancel')}>
+                  Cancel campaign
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -336,7 +347,11 @@ function Editor({
         {[
           ['Recipients', recipients.length],
           ['Accepted by Microsoft', accepted],
-          ['Replies', recipients.filter((r) => r.status === 'replied').length],
+          [
+            'Attributed replies',
+            detail.analytics_summary?.metrics.replied ??
+              recipients.filter((r) => r.status === 'replied').length,
+          ],
           [
             'Stopped / unsubscribed',
             recipients.filter((r) => ['stopped', 'unsubscribed', 'bounced'].includes(r.status)).length,
@@ -372,6 +387,41 @@ function Editor({
       )}
       <fieldset disabled={!editable || Boolean(busy)} className="rounded-2xl border bg-white p-5">
         <legend className="px-2 font-semibold">Campaign settings</legend>
+        <div className="mb-5 space-y-3">
+          <label className="block text-sm font-medium">
+            Experiment / audience brief
+            <textarea
+              maxLength={3000}
+              rows={3}
+              value={c.experiment_brief || ''}
+              onChange={(event) => update({ experiment_brief: event.target.value })}
+              placeholder="Who is this for? What are you testing, and what outcome would count as success?"
+              className={`${field} mt-2`}
+            />
+          </label>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={c.track_opens !== false}
+                onChange={(event) => update({ track_opens: event.target.checked })}
+              />
+              Record opens (privacy-proxy affected)
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={c.track_clicks !== false}
+                onChange={(event) => update({ track_clicks: event.target.checked })}
+              />
+              Record link clicks (scanner affected)
+            </label>
+          </div>
+          <p className="text-xs text-gray-500">
+            Tracking applies to future sends and can be changed while paused. Analytics preserves each sent
+            revision. No tracking IP addresses are stored.
+          </p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
             Campaign name
@@ -858,7 +908,7 @@ function Campaigns({ workspace }: { workspace: string }) {
     [notice, setNotice] = useState('');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]),
     [config, setConfig] = useState<Config>({ enabled: false, mailboxes: [], tags: [] }),
-    [id, setId] = useState<string | null>(null),
+    [id, setId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('campaign')),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
@@ -964,6 +1014,9 @@ function Campaigns({ workspace }: { workspace: string }) {
           <h1 className="text-3xl font-semibold">Campaigns</h1>
           <p className="mt-2 text-sm text-gray-600">Reach your Leads from your connected Microsoft mailbox.</p>
         </div>
+        <Link to="/crm/analytics" className={button}>
+          Analytics
+        </Link>
         <Link to="/crm/prospects" className={button}>
           Find prospects
         </Link>

@@ -221,10 +221,11 @@ async function workerFixture() {
     if (path.startsWith('wrxs_campaign_deliveries?campaign_id')) return [] as T;
     if (path.startsWith('wrxs_campaign_sync?') && !init?.method)
       return [{ since_at: '2026-01-01T00:00:00Z', cursor: null, cutoff_at: null }] as T;
-    if (path === 'rpc/wrxs_campaign_signals') {
+    if (path === 'rpc/wrxs_campaign_feedback_batch') {
       stopped = true;
       return null as T;
     }
+    if (path === 'rpc/wrxs_campaign_prepare') return {token:did,opens:true,clicks:true,links:[]} as T;
     if (path === 'rpc/wrxs_campaign_claim')
       return (
         claim && !stopped
@@ -300,6 +301,8 @@ describe('scheduled campaign sending (mocked transport; no emails sent)', () => 
       Response.json({
         value: [
           {
+            id: 'reply-fixture-id',
+            internetMessageId: '<reply-fixture@example.invalid>',
             from: { emailAddress: { address: 'alex@example.invalid' } },
             receivedDateTime: '2026-12-11T08:00:00Z',
             subject: 'Thanks',

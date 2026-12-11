@@ -1,3 +1,5 @@
+import { messageLinks, trackedContent, type Tracking } from './campaign-tracking.ts';
+import { replyExcerpt, replyIntent } from './campaign-insights.ts';
 import { cleanSignature, escapeHtml, signatureText } from './signature-html.ts';
 import { encryptionKey, seal, unseal } from './mailbox-crypto.ts';
 import { MailboxError, type MicrosoftClient } from './mailbox-service.ts';
@@ -107,11 +109,6 @@ export function createCampaignWorker(
       }
       const campaigns = await db<Campaign[]>(`wrxs_campaigns?mailbox_id=eq.${mailbox.id}&select=*`);
       const ids = campaigns.map((c) => c.id);
-      const recipients = ids.length
-        ? await db<Recipient[]>(
-            `wrxs_campaign_recipients?campaign_id=in.(${ids.join(',')})&first_sent_at=not.is.null&select=*`,
-          )
-        : [];
       const pending = ids.length
         ? await db<Delivery[]>(
             `wrxs_campaign_deliveries?campaign_id=in.(${ids.join(',')})&status=in.(unknown,submitting)&select=id,message_id,subject,body`,
@@ -132,8 +129,19 @@ export function createCampaignWorker(
       });
       let cursor = sync.cursor || `/messages?${params}`;
       for (let page = 0; page < 2; page++) {
-        const signals: { email: string; kind: string; time: string }[] = [];
-        const result = (await (await graph(cursor)).json()) as { value: Message[]; '@odata.nextLink'?: string };
+        const signals: {
+          email: string;
+          kind: string;
+          time: string;
+          message: string;
+          refs: string[];
+          excerpt: string;
+          intent: string;
+        }[] = [];
+        const result = (await (await graph(cursor)).json()) as {
+          value: Message[];
+          '@odata.nextLink'?: string;
+        };
         for (const message of result.value || []) {
           const sent = pendingByMessage.get(message.internetMessageId || '');
           if (sent) {
@@ -145,14 +153,21 @@ export function createCampaignWorker(
           }
           const from = message.from?.emailAddress?.address?.toLowerCase();
           if (!from || !message.receivedDateTime) continue;
-          if (
-            recipients.some(
-              (r) =>
-                r.email === from &&
-                new Date(message.receivedDateTime!).getTime() >= new Date(r.first_sent_at!).getTime(),
-            )
-          )
-            signals.push({ email: from, kind: classifyReply(message), time: message.receivedDateTime });
+          if (from === mailbox.email.toLowerCase()) continue;
+          const refs = (message.internetMessageHeaders || [])
+            .filter((h) => /^(in-reply-to|references|original-message-id)$/i.test(h.name))
+            .flatMap((h) => [...h.value.matchAll(/<([^>]+)>/g)].map((m) => m[1].toLowerCase()));
+          const excerpt = replyExcerpt(message.bodyPreview || '');
+          const signal = {
+            email: from,
+            kind: classifyReply(message),
+            time: message.receivedDateTime,
+            message: message.internetMessageId || message.id || '',
+            refs,
+            excerpt,
+            intent: replyIntent(excerpt),
+          };
+          if (signal.message) signals.push(signal);
           if (
             /(postmaster|mailer-daemon)/i.test(from) &&
             /(undeliver|delivery|failure|zustell|unzustell)/i.test(message.subject || '')
@@ -167,12 +182,22 @@ export function createCampaignWorker(
             const addresses = new Set(
               text.toLowerCase().match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || [],
             );
-            for (const email of addresses)
-              if (recipients.some((r) => r.email === email))
-                signals.push({ email, kind: 'bounced', time: message.receivedDateTime });
+            for (const email of [...addresses].slice(0, 100))
+              if (signal.message)
+                signals.push({
+                  ...signal,
+                  email,
+                  kind: 'bounced',
+                  excerpt: 'Delivery failure notification',
+                  intent: 'other',
+                });
           }
         }
-        if (signals.length) await db('rpc/wrxs_campaign_signals', json({ p_mailbox: mailbox.id, p_signals: signals }));
+        for (let batch = 0; batch < signals.length; batch += 500)
+          await db(
+            'rpc/wrxs_campaign_feedback_batch',
+            json({ p_mailbox: mailbox.id, p_signals: signals.slice(batch, batch + 500) }),
+          );
         cursor = result['@odata.nextLink'] || '';
         await db(
           `wrxs_campaign_sync?mailbox_id=eq.${mailbox.id}`,
@@ -206,8 +231,17 @@ export function createCampaignWorker(
       const signature = cleanSignature(mailbox.signature_html || '');
       const message = render(variant.body, r.data);
       const body = `${message}\n\n${signatureText(signature)}\n\n${c.sender_details}\n\nUnsubscribe: ${unsubscribe}`;
-      const html = `<div>${escapeHtml(message).replace(/\n/g, '<br>')}</div><br>${signature}<p>${escapeHtml(c.sender_details).replace(/\n/g, '<br>')}</p><p><a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p>`;
-      await db(`wrxs_campaign_deliveries?id=eq.${d.id}`, json({ subject, body }, 'PATCH'));
+      const tracking = await db<Tracking>(
+        'rpc/wrxs_campaign_prepare',
+        json({
+          p_delivery: d.id,
+          p_subject: subject,
+          p_body: body,
+          p_links: messageLinks(message, signature),
+        }),
+      );
+      const content = trackedContent(message, signature, tracking, config.base);
+      const html = `${content.html}<p>${escapeHtml(c.sender_details).replace(/\n/g, '<br>')}</p><p><a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p>`;
       // Recheck immediately before the network side effect. A request already in
       // flight cannot be recalled, but a pause/unsubscribe before this stops it.
       const current = await db<{ status: string }[]>(`wrxs_campaigns?id=eq.${c.id}&status=eq.running&select=status`);
@@ -226,7 +260,7 @@ export function createCampaignWorker(
           mailbox.email,
           r.email,
           subject,
-          body,
+          `${content.text}\n\n${content.signatureText}\n\n${c.sender_details}\n\nUnsubscribe: ${unsubscribe}`,
           d.message_id,
           `${config.base}/functions/v1/wrxs-campaigns?unsubscribe=${r.unsubscribe_token}`,
           html,

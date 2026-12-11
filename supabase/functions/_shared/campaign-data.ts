@@ -10,6 +10,9 @@ export type Campaign = {
   mailbox_id: string | null;
   steps: Step[];
   sender_details: string;
+  track_opens?: boolean;
+  track_clicks?: boolean;
+  experiment_brief?: string;
   after_send_add_tags?: string[];
   after_send_remove_tags?: string[];
   exclude_tag_ids?: string[];
@@ -114,6 +117,13 @@ export function validateCampaign(
     input.weekdays.some((v) => !Number.isInteger(v) || v < 0 || v > 6)
   )
     throw new CampaignError('invalid_weekdays');
+  if (
+    (input.track_opens !== undefined && typeof input.track_opens !== 'boolean') ||
+    (input.track_clicks !== undefined && typeof input.track_clicks !== 'boolean')
+  )
+    throw new CampaignError('invalid_tracking');
+  const experiment_brief = typeof input.experiment_brief === 'string' ? input.experiment_brief.trim() : '';
+  if (experiment_brief.length > 3000) throw new CampaignError('invalid_experiment');
   const sender_details = typeof input.sender_details === 'string' ? input.sender_details.trim() : '';
   if (sender_details.length > 1000) throw new CampaignError('invalid_sender_details');
   const tagIds = (key: string) => {
@@ -127,6 +137,9 @@ export function validateCampaign(
   if (after_send_add_tags.some((id) => after_send_remove_tags.includes(id)))
     throw new CampaignError('conflicting_campaign_tags');
   return {
+    track_opens: input.track_opens !== false,
+    track_clicks: input.track_clicks !== false,
+    experiment_brief,
     after_send_add_tags,
     after_send_remove_tags,
     exclude_tag_ids: tagIds('exclude_tag_ids'),

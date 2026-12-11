@@ -1,0 +1,120 @@
+import type { Step } from './campaign-data.ts';
+export type Metrics = {
+  recipients: number;
+  sent: number;
+  opened: number;
+  clicked: number;
+  replied: number;
+  bounced: number;
+  unsubscribed: number;
+  opens_covered: number;
+  clicks_covered: number;
+  auto_replies: number;
+  needs_review: number;
+  unattributed_reply_signals: number;
+  interested: number;
+  meetings: number;
+  converted: number;
+  variant?: number;
+};
+export type AnalyticsCampaign = {
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  archived_at: string | null;
+  created_at: string;
+  experiment_brief: string;
+  steps: Step[] | null;
+  metrics: Partial<Metrics>;
+  variants: Metrics[];
+  accepted_messages: number;
+  failed_messages: number;
+  unknown_messages: number;
+};
+export type Cohort = {
+  campaign_id: string;
+  step: number;
+  variant: number;
+  version: string | null;
+  subject_template: string | null;
+  body_template: string | null;
+  sent: number;
+  opened: number;
+  clicked: number;
+  replied: number;
+  first_sent: string;
+  last_sent: string;
+};
+export type Feedback = {
+  id: string;
+  campaign_id: string;
+  recipient_id: string;
+  delivery_id: string;
+  kind: string;
+  attribution: string;
+  excerpt: string;
+  intent: string;
+  reviewed: boolean;
+  occurred_at: string;
+};
+export type Lesson = {
+  id: string;
+  campaign_id: string;
+  hypothesis: string;
+  observation: string;
+  next_test: string;
+  created_at: string;
+};
+export type AIReport = {
+  summary: string;
+  recommendations: { finding: string; evidence: string; next_test: string; confidence: string }[];
+  copy_notes: string[];
+  limitations: string[];
+};
+export type Snapshot = {
+  history?: { campaigns: AnalyticsCampaign[]; cohorts: Cohort[] };
+  campaigns: AnalyticsCampaign[];
+  cohorts: Cohort[];
+  cohorts_total: number;
+  daily: {
+    day: string;
+    sent: number | null;
+    opens: number | null;
+    clicks: number | null;
+    replies: number | null;
+  }[];
+  timing: { weekday: number; hour: number; sent: number; replied: number }[];
+  links: { target: string; recipients: number; clicks: number; automated: number }[];
+  feedback: Feedback[];
+  feedback_total: number;
+  ambiguous_replies: number;
+  intent_totals: { intent: string; reviewed: boolean; n: number }[];
+  contacts: {
+    id: string;
+    email: string;
+    contact_id: string | null;
+    sent: string | null;
+    outcome: string;
+    note: string;
+  }[];
+  lessons: Lesson[];
+  analyses: {
+    id: string;
+    status: string;
+    result: { report: AIReport; model: string; basis: string } | null;
+    created_at: string;
+    includes_excerpts: boolean;
+  }[];
+  quality: {
+    median_reply_hours: number | null;
+    thread_replies: number;
+    address_replies: number;
+    automated_requests: number;
+    raw_open_requests: number;
+    raw_click_requests: number;
+    tracking_started_at: string | null;
+    last_mailbox_sync: string | null;
+  };
+  ai_available?: boolean;
+};

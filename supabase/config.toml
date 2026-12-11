@@ -29,3 +29,7 @@ verify_jwt = false
 # Authenticates the private scheduler secret independently of browser sessions.
 [functions.wrxs-campaign-worker]
 verify_jwt = false
+
+# Public random-token engagement callbacks; no mailbox or recipient data exposed.
+[functions.wrxs-campaign-track]
+verify_jwt = false
