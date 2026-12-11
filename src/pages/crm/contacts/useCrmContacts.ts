@@ -1,5 +1,5 @@
 // src/pages/crm/contacts/useCrmContacts.ts
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 
 type CompanyRow = { id: string; name: string };
@@ -44,12 +44,15 @@ type ReturnShape = {
  */
 export function useCrmContacts(
   activeWorkspaceId: string | null | undefined,
-  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void
+  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void,
+  tagId?: string | null,
 ): ReturnShape {
   const [contacts, setContacts] = useState<ContactRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const requestId = useRef(0);
 
   const reload = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!activeWorkspaceId) {
       setContacts([]);
       setLoading(false);
@@ -58,7 +61,7 @@ export function useCrmContacts(
 
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      let request = supabase
         .from('crm_contacts')
         .select(
           `
@@ -77,25 +80,31 @@ export function useCrmContacts(
           updated_at,
           company:crm_companies!crm_contacts_company_id_fkey ( id, name ),
           deal:crm_deals!crm_contacts_associated_deal_id_fkey ( id, name )
-        `
+          ${tagId ? ',contact_tags:crm_contact_tags!crm_contact_tags_contact_id_fkey!inner ( tag_id )' : ''}
+        `,
         )
-        .eq('workspace_id', activeWorkspaceId)
-        .order('updated_at', { ascending: false })
-        .limit(500);
+        .eq('workspace_id', activeWorkspaceId);
+      if (tagId) request = request.eq('contact_tags.tag_id', tagId);
+      const { data, error } = await request.order('updated_at', { ascending: false }).limit(500);
 
+      if (currentRequest !== requestId.current) return;
       if (error) throw error;
       setContacts((data || []) as ContactRow[]);
     } catch (err: unknown) {
+      if (currentRequest !== requestId.current) return;
       console.error(err);
       showToast(err instanceof Error ? err.message : 'Failed to load contacts', 'error');
       setContacts([]);
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [activeWorkspaceId, showToast]);
+  }, [activeWorkspaceId, showToast, tagId]);
 
   useEffect(() => {
-    reload();
+    void reload();
+    return () => {
+      requestId.current += 1;
+    };
   }, [reload]);
 
   return { contacts, loading, reload };
