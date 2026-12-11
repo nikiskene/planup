@@ -11,6 +11,9 @@ type Props = {
   onOpen: (id: string) => void;
   onEdit: (row: ContactRow) => void;
   onDelete: (row: ContactRow) => void;
+  selectedIds?: Set<string>;
+  onToggleSelection?: (id: string) => void;
+  selectionDisabled?: boolean;
 };
 
 export default function ContactsList({
@@ -20,6 +23,9 @@ export default function ContactsList({
   onOpen,
   onEdit,
   onDelete,
+  selectedIds,
+  onToggleSelection,
+  selectionDisabled = false,
 }: Props) {
   return (
     <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
@@ -31,35 +37,50 @@ export default function ContactsList({
             tabIndex={0}
             onClick={() => onOpen(c.id)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') onOpen(c.id);
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onOpen(c.id);
+              }
             }}
             className="p-4 flex items-start justify-between gap-4 hover:bg-gray-50 cursor-pointer"
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <User size={16} className="text-gray-500" />
-                <div className="font-medium truncate text-gray-900">
-                  {fullName(c)}
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              {onToggleSelection && (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${fullName(c)}`}
+                  checked={selectedIds?.has(c.id) || false}
+                  disabled={selectionDisabled}
+                  onClick={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  onChange={() => onToggleSelection(c.id)}
+                  className="mt-1 shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <User size={16} className="text-gray-500" />
+                  <div className="font-medium truncate text-gray-900">{fullName(c)}</div>
+                </div>
+
+                <div className="mt-1 text-sm text-gray-600 space-y-1">
+                  {c.email ? <div className="truncate">{c.email}</div> : null}
+                  {c.phone ? <div className="truncate">{c.phone}</div> : null}
+                  {c.linkedin_url ? (
+                    <a
+                      href={c.linkedin_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-blue-600 hover:underline inline-block"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {c.linkedin_url}
+                    </a>
+                  ) : null}
                 </div>
               </div>
-
-              <div className="mt-1 text-sm text-gray-600 space-y-1">
-                {c.email ? <div className="truncate">{c.email}</div> : null}
-                {c.phone ? <div className="truncate">{c.phone}</div> : null}
-                {c.linkedin_url ? (
-                  <a
-                    href={c.linkedin_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate text-blue-600 hover:underline inline-block"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {c.linkedin_url}
-                  </a>
-                ) : null}
-              </div>
             </div>
-
             <div className="flex items-center gap-3">
               <div className="text-xs text-gray-500 whitespace-nowrap">
                 Updated {new Date(c.updated_at).toLocaleDateString()}

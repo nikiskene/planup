@@ -7,6 +7,8 @@ import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import { useToast } from '../../../contexts/ToastContext';
 import useCrmContacts from './useCrmContacts';
 import ContactsList from './ContactsList';
+import BulkTagsDialog from './BulkTagsDialog';
+import { bulkEditLeadTags, type BulkTagMode } from '../../../lib/leadTags';
 import ContactModal from './ContactModal';
 import type { ContactRow } from './types';
 import { fullName, sanitizeUrl } from './utils';
@@ -19,7 +21,8 @@ type Form = { firstName: string; lastName: string; email: string; linkedinUrl: s
 const emptyForm: Form = { firstName: '', lastName: '', email: '', linkedinUrl: '', phone: '', isActive: true };
 export function PeoplePage() {
   const navigate = useNavigate();
-  const { activeWorkspaceId } = useWorkspace();
+  const { activeWorkspaceId, membership, isOnlyShopping } = useWorkspace();
+  const canEditTags = !isOnlyShopping && ['owner', 'admin', 'contributor'].includes(membership?.role || '');
   const { showToast } = useToast();
   const [tagId, setTagId] = useState('');
   const { allTags, loadingTags, reloadAllTags } = useCrmTags(activeWorkspaceId, showToast);
@@ -28,6 +31,11 @@ export function PeoplePage() {
   const [statusTab, setStatusTab] = useState<StatusTab>('in_progress');
   const [activityTab, setActivityTab] = useState<ActivityTab>('active');
   const [query, setQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState('');
+  const [bulkNotice, setBulkNotice] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -56,6 +64,28 @@ export function PeoplePage() {
       return inStatus && (!term || searchable.includes(term));
     });
   }, [activityRows, query, statusTab]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());setBulkNotice('');
+  }, [tagId, statusTab, activityTab, query, activeWorkspaceId]);
+  useEffect(() => {
+    const shown = new Set(visible.map(row => row.id));
+    setSelectedIds(current => [...current].every(id => shown.has(id)) ? current : new Set([...current].filter(id => shown.has(id))));
+  }, [visible]);
+  function toggleSelection(id: string) {
+    setSelectedIds(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
+  async function applyTags(mode: BulkTagMode, tags: string[]) {
+    if (!activeWorkspaceId || !canEditTags || !selectedIds.size || bulkBusy) return;
+    setBulkBusy(true);setBulkError('');setBulkNotice('');
+    try {
+      const result = await bulkEditLeadTags(activeWorkspaceId, [...selectedIds], tags, mode);
+      setBulkOpen(false);setSelectedIds(new Set());
+      setBulkNotice(result.added || result.removed ? `Tag changes applied to ${result.leads} selected lead${result.leads === 1 ? '' : 's'}.` : 'The selected leads already match these tag changes.');
+      await reload();
+    } catch (cause) { setBulkError(cause instanceof Error ? cause.message : 'Unable to update lead tags.'); }
+    finally { setBulkBusy(false); }
+  }
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -129,7 +159,13 @@ export function PeoplePage() {
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="inline-flex self-start overflow-hidden rounded-lg border border-gray-200 bg-white">
         {(['active', 'passive'] as ActivityTab[]).map((tab) => <button key={tab} onClick={() => setActivityTab(tab)} className={`px-4 py-2 text-sm font-medium capitalize ${activityTab === tab ? 'bg-gray-900 text-white' : 'text-gray-700'}`}>{tab}</button>)}
       </div><div className="flex max-w-md flex-1 items-center gap-2 rounded-lg border border-gray-200 bg-white p-2"><Search size={18} className="text-gray-500" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people…" className="w-full px-2 py-2 text-sm focus:outline-none" />{query ? <button onClick={() => setQuery('')}><X size={16} /></button> : null}</div></div>
-      {loading ? <div className="text-gray-600">Loading people…</div> : visible.length ? <ContactsList rows={visible} openMenuId={openMenuId} setOpenMenuId={setOpenMenuId} onOpen={(id) => navigate(`/crm/contacts/${id}`)} onEdit={(row) => navigate(`/crm/contacts/${row.id}`)} onDelete={remove} /> : <div className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">No people in this view.</div>}
+      {canEditTags && visible.length > 0 && !loading && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
+        <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" aria-label="Select all visible leads" ref={element => { if (element) element.indeterminate = selectedIds.size > 0 && !visible.every(row => selectedIds.has(row.id)); }} disabled={bulkBusy} checked={visible.length > 0 && visible.every(row => selectedIds.has(row.id))} onChange={event => setSelectedIds(new Set(event.target.checked ? visible.map(row => row.id) : []))}/>Select all visible leads</label>
+        <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-gray-500">{selectedIds.size} selected</span>{selectedIds.size > 0 && <button type="button" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())} className="text-sm text-gray-600">Clear selection</button>}<button type="button" disabled={!selectedIds.size || bulkBusy || loadingTags} onClick={() => {setBulkError('');setBulkOpen(true);}} className="rounded-xl bg-gray-950 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">Edit tags</button></div>
+      </div>}
+      {bulkNotice && <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-800">{bulkNotice}</p>}
+      {bulkOpen && <BulkTagsDialog count={selectedIds.size} tags={allTags} busy={bulkBusy} error={bulkError} onApply={(mode,tags) => void applyTags(mode,tags)} onClose={() => setBulkOpen(false)}/>}
+      {loading ? <div className="text-gray-600">Loading people…</div> : visible.length ? <ContactsList selectedIds={selectedIds} onToggleSelection={canEditTags ? toggleSelection : undefined} selectionDisabled={bulkBusy} rows={visible} openMenuId={openMenuId} setOpenMenuId={setOpenMenuId} onOpen={(id) => navigate(`/crm/contacts/${id}`)} onEdit={(row) => navigate(`/crm/contacts/${row.id}`)} onDelete={remove} /> : <div className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">No people in this view.</div>}
       <ContactModal open={showNew} title="New person" saving={creating} firstName={form.firstName} setFirstName={(value) => setForm((state) => ({ ...state, firstName: value }))} lastName={form.lastName} setLastName={(value) => setForm((state) => ({ ...state, lastName: value }))}
         email={form.email} setEmail={(value) => setForm((state) => ({ ...state, email: value }))} linkedinUrl={form.linkedinUrl} setLinkedinUrl={(value) => setForm((state) => ({ ...state, linkedinUrl: value }))} phone={form.phone} setPhone={(value) => setForm((state) => ({ ...state, phone: value }))}
         isActive={form.isActive} setIsActive={(value) => setForm((state) => ({ ...state, isActive: value }))} onClose={() => { if (!creating) setShowNew(false); }} onSubmit={create} footerHint="You can assign a status, company, and tags after creating the person." />
