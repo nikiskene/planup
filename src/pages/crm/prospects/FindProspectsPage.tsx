@@ -161,7 +161,7 @@ function FindProspects({ workspace }: { workspace: string }) {
   }
   const chosen = people.filter((p) => selected.has(p.person_id));
   const toReveal = chosen.filter((p) => !p.revealed_at),
-    toSave = chosen.filter((p) => p.email && !p.contact_id);
+    toSave = chosen.filter((p) => p.email);
   async function reveal() {
     setBusy('reveal');
     setError('');
@@ -185,6 +185,19 @@ function FindProspects({ workspace }: { workspace: string }) {
       setBusy('');
     }
   }
+  async function openSave() {
+    setBusy('categories');
+    setError('');
+    try {
+      const config = await prospectRequest<{ tags?: { id: string; name: string }[] }>(workspace, { action: 'config' });
+      setTags(config.tags || []);
+      setSaveOpen(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load categories.');
+    } finally {
+      setBusy('');
+    }
+  }
   async function save(tag_name: string) {
     setBusy('import');
     setError('');
@@ -194,15 +207,23 @@ function FindProspects({ workspace }: { workspace: string }) {
         created: number;
         existing: number;
         saved: { person_id: string; contact_id: string }[];
+        tag_name?: string | null;
+        tag_id?: string | null;
       }>(workspace, { action: 'import', tag_name, person_ids: toSave.map((p) => p.person_id) });
       const saved = new Map(result.saved.map((p) => [p.person_id, p.contact_id]));
       setPeople((current) =>
         current.map((p) => (saved.has(p.person_id) ? { ...p, contact_id: saved.get(p.person_id)! } : p)),
       );
+      if (result.tag_id && result.tag_name) {
+        const tag = { id: result.tag_id, name: result.tag_name };
+        setTags((current) =>
+          [...current.filter((value) => value.id !== tag.id), tag].sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      }
       setSelected(new Set());
       setSaveOpen(false);
       setNotice(
-        `${result.created} new lead${result.created === 1 ? '' : 's'} saved. ${result.existing} already in your CRM. Existing contact details were preserved.`,
+        `${result.created} new lead${result.created === 1 ? '' : 's'} saved. ${result.existing} already in your CRM.${result.tag_name ? ` Category “${result.tag_name}” applied to ${result.saved.length} selected lead${result.saved.length === 1 ? '' : 's'}.` : ''} Existing contact details were preserved.`,
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Saving failed.');
@@ -460,12 +481,13 @@ function FindProspects({ workspace }: { workspace: string }) {
                   <button
                     className={primary}
                     disabled={Boolean(busy) || !toSave.length}
-                    onClick={() => {
-                      setError('');
-                      setSaveOpen(true);
-                    }}
+                    onClick={() => void openSave()}
                   >
-                    {busy === 'import' ? 'Saving…' : `Save to Leads (${toSave.length})`}
+                    {busy === 'import'
+                      ? 'Saving…'
+                      : busy === 'categories'
+                        ? 'Loading categories…'
+                        : `Save to Leads (${toSave.length})`}
                   </button>
                 </div>
               </div>
@@ -480,19 +502,12 @@ function FindProspects({ workspace }: { workspace: string }) {
                       <input
                         type="checkbox"
                         disabled={Boolean(busy)}
-                        checked={
-                          people.some((p) => !p.contact_id) &&
-                          people.filter((p) => !p.contact_id).every((p) => selected.has(p.person_id))
-                        }
+                        checked={people.length > 0 && people.every((p) => selected.has(p.person_id))}
                         onChange={(event) =>
-                          setSelected(
-                            new Set(
-                              event.target.checked ? people.filter((p) => !p.contact_id).map((p) => p.person_id) : [],
-                            ),
-                          )
+                          setSelected(new Set(event.target.checked ? people.map((p) => p.person_id) : []))
                         }
                       />
-                      Select all unsaved prospects
+                      Select all prospects
                     </label>
                   </div>
                   <ul className="divide-y divide-gray-100">
@@ -502,7 +517,7 @@ function FindProspects({ workspace }: { workspace: string }) {
                           aria-label={`Select ${person.name}`}
                           type="checkbox"
                           checked={selected.has(person.person_id)}
-                          disabled={Boolean(busy) || Boolean(person.contact_id)}
+                          disabled={Boolean(busy)}
                           onChange={() => toggle(person.person_id)}
                           className="mt-1.5"
                         />
