@@ -1,3 +1,4 @@
+import MessageEditor from './MessageEditor';
 import type { AnalyticsCampaign } from '../../../../supabase/functions/_shared/campaign-analytics-types';
 import DOMPurify from 'dompurify';
 import { useEffect, useRef, useState } from 'react';
@@ -147,8 +148,11 @@ function Editor({
       cancelled = true;
     };
   }, [workspace, id, revision]);
+  const audienceStatus = detail?.campaign.status,
+    audienceArchived = detail?.campaign.archived_at;
   useEffect(() => {
-    if (detail?.campaign.status !== 'draft') return;
+    if (!audienceStatus || !['draft', 'running', 'paused'].includes(audienceStatus) || audienceArchived)
+      return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       campaignRequest<{ contacts: typeof contacts }>(workspace, { action: 'contacts', q: query, offset })
@@ -163,14 +167,19 @@ function Editor({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [workspace, query, offset, detail?.campaign.status]);
+  }, [workspace, query, offset, audienceStatus, audienceArchived]);
   async function act(action: string, extra: Record<string, unknown> = {}) {
     if (!draft || busy) return;
     setBusy(action);
     setError('');
     setNotice('');
     try {
-      if (action === 'save' || action === 'launch' || action === 'add' || action === 'resume')
+      if (
+        action === 'save' ||
+        action === 'launch' ||
+        (action === 'add' && draft.status !== 'running') ||
+        action === 'resume'
+      )
         await campaignRequest(workspace, {
           action: 'save',
           id,
@@ -209,6 +218,8 @@ function Editor({
   const c = draft,
     editable = ['draft', 'paused'].includes(detail.campaign.status) && !detail.campaign.archived_at,
     draftAudience = detail.campaign.status === 'draft' && !detail.campaign.archived_at,
+    canAddAudience =
+      ['draft', 'running', 'paused'].includes(detail.campaign.status) && !detail.campaign.archived_at,
     recipients = detail.recipients,
     deliveries = detail.deliveries;
   const update = (values: Partial<Campaign>) => setDraft({ ...c, ...values });
@@ -326,7 +337,8 @@ function Editor({
         <p className="mb-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
           You can edit messages, tags and sending settings. Save changes keeps the campaign paused; Resume
           saves and starts sending again. Changes affect future sends; earlier emails, tags and Interactions
-          stay as recorded. The mailbox, audience, stages and A/B assignments stay fixed.
+          stay as recorded. The mailbox, stages and existing A/B assignments stay fixed. New Leads can be
+          added in Audience.
         </p>
       )}
       {!config.enabled && (
@@ -650,24 +662,20 @@ function Editor({
                         className={`${field} mt-2`}
                       />
                     </label>
-                    <label className="mt-3 block text-sm font-medium">
-                      Message
-                      <textarea
-                        rows={7}
-                        value={variant.body}
-                        maxLength={20000}
-                        onChange={(event) =>
-                          updateStep(i, {
-                            ...step,
-                            variants: step.variants.map((old, j) =>
-                              j === v ? { ...old, body: event.target.value } : old,
-                            ),
-                          })
-                        }
-                        className={`${field} mt-2`}
-                        placeholder={'Hi {{first_name}},\n\n'}
-                      />
-                    </label>
+                    <MessageEditor
+                      label={`Message stage ${i + 1} variant ${v === 0 ? 'A' : 'B'}`}
+                      body={variant.body}
+                      html={variant.body_html}
+                      disabled={!editable || Boolean(busy)}
+                      onChange={(body, body_html) =>
+                        updateStep(i, {
+                          ...step,
+                          variants: step.variants.map((old, j) =>
+                            j === v ? { ...old, body, body_html } : old,
+                          ),
+                        })
+                      }
+                    />
                   </div>
                 ))}
               </div>
@@ -708,9 +716,34 @@ function Editor({
                   Stage {i + 1} · To: {sample.email}
                 </p>
                 <h3 className="mt-3 font-semibold">{render(v.subject, sample) || '(Subject)'}</h3>
-                <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-sm leading-6">
-                  {render(v.body, sample) || '(Message)'}
-                </pre>
+                {v.body_html ? (
+                  <div
+                    className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 [&_a]:text-blue-700 [&_a]:underline"
+                    dangerouslySetInnerHTML={{
+                      __html: DOMPurify.sanitize(
+                        render(
+                          v.body_html,
+                          Object.fromEntries(
+                            Object.entries(sample).map(([key, value]) => [
+                              key,
+                              String(value).replace(
+                                /[&<>"']/g,
+                                (c) =>
+                                  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+                                    c
+                                  ]!,
+                              ),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    }}
+                  />
+                ) : (
+                  <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-sm leading-6">
+                    {render(v.body, sample) || '(Message)'}
+                  </pre>
+                )}
                 {signature && (
                   <div
                     className="mt-4 text-sm [&_img]:max-w-full [&_ul]:list-disc [&_ul]:pl-5"
@@ -728,7 +761,7 @@ function Editor({
       )}
       <section className="mt-5 rounded-2xl border bg-white p-5">
         <h2 className="font-semibold">Audience</h2>
-        {draftAudience && (
+        {canAddAudience && (
           <>
             <div className="mt-4 flex flex-wrap gap-3">
               <select
@@ -753,7 +786,9 @@ function Editor({
               </button>
             </div>
             <p className="mt-2 text-xs text-gray-500">
-              Uses your existing Lead tags. Only active contacts with an email are added, up to 500 recipients.
+              Add active Leads with an email, up to 500 total campaign recipients. New additions start with
+              the first email and follow the existing sending window, spacing and mailbox cap. Existing
+              recipients and sent-tag exclusions are preserved.
             </p>
             <details className="mt-4">
               <summary className="cursor-pointer text-sm font-medium">Choose individual Leads</summary>

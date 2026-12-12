@@ -69,3 +69,20 @@ export function signatureText(html: string): string {
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&');
 }
+
+export function messageText(html: string): string {
+  const linked = html.replace(
+    /<a\b[^>]*href="([^"<>]+)"[^>]*>([\s\S]*?)<\/a>/gi,
+    (_all, url: string, label: string) => `${label} (${url})`,
+  );
+  const plain = sanitizeHtml(linked.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<\/(p|div|tr)>/gi, '\n'), {
+    allowedTags: [],
+    allowedAttributes: {},
+  });
+  return plain.replace(/&(amp|lt|gt|quot|apos|nbsp|#x[0-9a-f]+|#[0-9]+);/gi, (all, key: string) => {
+    const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+    if (named[key.toLowerCase()] !== undefined) return named[key.toLowerCase()];
+    const code = key.toLowerCase().startsWith('#x') ? parseInt(key.slice(2), 16) : parseInt(key.slice(1), 10);
+    return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}

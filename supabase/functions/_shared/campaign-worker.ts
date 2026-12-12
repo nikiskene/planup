@@ -230,6 +230,14 @@ export function createCampaignWorker(
       const unsubscribe = `${config.appUrl}/unsubscribe?token=${r.unsubscribe_token}`;
       const signature = cleanSignature(mailbox.signature_html || '');
       const message = render(variant.body, r.data);
+      const richMessage = variant.body_html
+        ? cleanSignature(
+            render(
+              variant.body_html,
+              Object.fromEntries(Object.entries(r.data).map(([key, value]) => [key, escapeHtml(value)])),
+            ),
+          )
+        : undefined;
       const body = `${message}\n\n${signatureText(signature)}\n\n${c.sender_details}\n\nUnsubscribe: ${unsubscribe}`;
       const tracking = await db<Tracking>(
         'rpc/wrxs_campaign_prepare',
@@ -237,10 +245,10 @@ export function createCampaignWorker(
           p_delivery: d.id,
           p_subject: subject,
           p_body: body,
-          p_links: messageLinks(message, signature),
+          p_links: messageLinks(message, signature + (richMessage || '')),
         }),
       );
-      const content = trackedContent(message, signature, tracking, config.base);
+      const content = trackedContent(message, signature, tracking, config.base, richMessage);
       const html = `${content.html}<p>${escapeHtml(c.sender_details).replace(/\n/g, '<br>')}</p><p><a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p>`;
       // Recheck immediately before the network side effect. A request already in
       // flight cannot be recalled, but a pause/unsubscribe before this stops it.
