@@ -4,6 +4,7 @@ import { Search, ExternalLink, Users, Check, Mail } from 'lucide-react';
 import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import { useAuth } from '../../../contexts/AuthContext';
 import { ProspectRequestError, prospectRequest, type Catalog, type Filters, type Prospect } from '../../../lib/prospects';
+import ProspectJobsPanel from './ProspectJobsPanel';
 import SaveProspectsDialog from './SaveProspectsDialog';
 import { prepareBrief } from './brief';
 type SearchResult = {
@@ -110,6 +111,15 @@ function FindProspects({ workspace }: { workspace: string }) {
     if (min) result.minEmployees = Number(min);
     if (max) result.maxEmployees = Number(max);
     return result;
+  }
+  function loadSaved(search: { brief: string; filters: Filters }) {
+    invalidate();setBrief(search.brief);const f=search.filters;
+    setTitles(f.title?.join(', ')||'');setCountries(f.country?.join(', ')||'');
+    setIndustry(f.industry?.[0]||'');setCompanyKeywords(f.companyKeywords?.join(', ')||'');
+    setProfileKeywords(f.profileKeywords?.join(', ')||'');setExcludedTitles(f.excludeTitle?.join(', ')||'');
+    setCompanyName(f.companyName?.join(', ')||'');setQ(f.q||'');
+    setMin(f.minEmployees===undefined?'':String(f.minEmployees));setMax(f.maxEmployees===undefined?'':String(f.maxEmployees));
+    setQuality(f.emailStatus?.join(',')||'verified');setNotes([]);
   }
   function prepare() {
     if (!catalog) return;
@@ -286,6 +296,7 @@ function FindProspects({ workspace }: { workspace: string }) {
         </section>
       ) : (
         <>
+          <ProspectJobsPanel workspace={workspace} brief={brief} criteria={criteria} onLoad={loadSaved} tags={tags}/>
           <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
             <label htmlFor="prospect-brief" className="font-semibold text-gray-950">
               Who would you like to reach?

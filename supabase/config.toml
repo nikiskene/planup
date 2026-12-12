@@ -33,3 +33,7 @@ verify_jwt = false
 # Public random-token engagement callbacks; no mailbox or recipient data exposed.
 [functions.wrxs-campaign-track]
 verify_jwt = false
+
+# Private scheduler; enforces its secret, workspace allowlist and job-owner access.
+[functions.wrxs-prospect-worker]
+verify_jwt = false

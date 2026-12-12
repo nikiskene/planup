@@ -7,6 +7,7 @@ type TagDatabase = {
     Tables: Record<string, never>;
     Views: Record<string, never>;
     Functions: {
+      wrxs_bulk_lead_status: { Args: { p_workspace: string; p_contacts: string[]; p_status: string | null }; Returns: number };
       wrxs_delete_lead_tag: {
         Args: { p_workspace: string; p_tag: string };
         Returns: { leads: number; campaigns: number };
@@ -38,5 +39,11 @@ export async function bulkEditLeadTags(
 export async function deleteLeadTag(workspace: string, tag: string) {
   const { data, error } = await client.rpc('wrxs_delete_lead_tag', { p_workspace: workspace, p_tag: tag });
   if (error) throw new Error(error.message || 'Unable to delete Lead tag.');
+  return data;
+}
+
+export async function bulkEditLeadStatus(workspace: string, contacts: string[], status: string | null) {
+  const { data, error } = await client.rpc('wrxs_bulk_lead_status', {p_workspace:workspace,p_contacts:contacts,p_status:status});
+  if(error) throw new Error(error.message || 'Unable to change lead categories.');
   return data;
 }
