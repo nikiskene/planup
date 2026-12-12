@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search, ExternalLink, Users, Check, Mail } from 'lucide-react';
 import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { prospectRequest, type Catalog, type Filters, type Prospect } from '../../../lib/prospects';
+import { ProspectRequestError, prospectRequest, type Catalog, type Filters, type Prospect } from '../../../lib/prospects';
 import SaveProspectsDialog from './SaveProspectsDialog';
 import { prepareBrief } from './brief';
 type SearchResult = {
@@ -170,10 +170,25 @@ function FindProspects({ workspace }: { workspace: string }) {
     try {
       for (const person of toReveal) {
         setNotice(`Retrieving ${completed + 1} of ${toReveal.length} work emails…`);
-        const result = await prospectRequest<{ person: Prospect }>(workspace, {
-          action: 'reveal',
-          person_id: person.person_id,
-        });
+        // Stay below the workspace's 60 requests/minute guard, including search calls.
+        if (completed) await new Promise((resolve) => setTimeout(resolve, 1100));
+        let result: { person: Prospect };
+        try {
+          result = await prospectRequest<{ person: Prospect }>(workspace, {
+            action: 'reveal', person_id: person.person_id,
+          });
+        } catch (cause) {
+          if (!(cause instanceof ProspectRequestError) || cause.code !== 'workspace_rate_limited') throw cause;
+          // Retry this unsent lookup once after the shared workspace window resets.
+          for (let seconds = 60; seconds > 0; seconds--) {
+            setNotice(`WRXS request cooldown: continuing in ${seconds}s. ${completed} of ${toReveal.length} checked.`);
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+          setNotice(`Retrieving ${completed + 1} of ${toReveal.length} work emails…`);
+          result = await prospectRequest<{ person: Prospect }>(workspace, {
+            action: 'reveal', person_id: person.person_id,
+          });
+        }
         setPeople((current) => current.map((p) => (p.person_id === person.person_id ? result.person : p)));
         completed++;
       }
@@ -442,7 +457,7 @@ function FindProspects({ workspace }: { workspace: string }) {
                   }}
                   className="rounded-lg border px-2 py-2"
                 >
-                  {[5, 10, 25].map((n) => (
+                  {[5, 10, 25, 50, 100].map((n) => (
                     <option key={n}>{n}</option>
                   ))}
                 </select>

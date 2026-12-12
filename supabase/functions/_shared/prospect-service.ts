@@ -147,7 +147,7 @@ export function createProspectHandler(config: ProspectConfig, db: ProspectDb, re
       if (body.action === 'count' || body.action === 'search') {
         const filters = validateFilters(body.filters, await catalog());
         const countOnly = body.action === 'count';
-        const limit = countOnly ? 1 : [5, 10, 25].includes(Number(body.limit)) ? Number(body.limit) : 25;
+        const limit = countOnly ? 1 : [5, 10, 25, 50, 100].includes(Number(body.limit)) ? Number(body.limit) : 25;
         if (body.cursor !== undefined && (typeof body.cursor !== 'string' || body.cursor.length > 8000))
           throw new ProspectError('invalid_cursor');
         if (!(await db<boolean>('rpc/wrxs_prospect_allow_request', json({ p_workspace: workspace }))))
@@ -228,7 +228,7 @@ export function createProspectHandler(config: ProspectConfig, db: ProspectDb, re
       if (
         !Array.isArray(ids) ||
         ids.length < 1 ||
-        ids.length > 25 ||
+        ids.length > 100 ||
         ids.some((id) => typeof id !== 'string' || !/^\d{1,30}$/.test(id))
       )
         throw new ProspectError('invalid_selection');
