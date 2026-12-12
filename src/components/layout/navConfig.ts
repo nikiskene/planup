@@ -7,6 +7,7 @@ import {
   Home,
   NotebookPen,
   QrCode,
+  FileDown,
   Settings,
   ShoppingCart,
   Users,
@@ -26,7 +27,6 @@ export const HOME_NAV_ITEMS: NavItem[] = [
 export const WORK_NAV_ITEMS: NavItem[] = [
   { label: 'Tasks', href: '/tasks', icon: CheckSquare },
   { label: 'Notes', href: '/notes', icon: NotebookPen },
-  { label: 'QR Codes', href: '/qr', icon: QrCode },
   { label: 'Mail settings', href: '/settings/mail', icon: Mail },
   { label: 'Settings', href: '/settings', icon: Settings },
   { label: 'Feature requests', href: '/features', icon: Lightbulb },
@@ -39,4 +39,9 @@ export const CRM_NAV_ITEMS: NavItem[] = [
   { label: 'Campaigns', href: '/crm/campaigns', icon: Send },
   { label: 'Analytics', href: '/crm/analytics', icon: BarChart3 },
   { label: 'Opportunities', href: '/crm/deals', icon: HandCoins },
+];
+
+export const TOOLS_NAV_ITEMS: NavItem[] = [
+  { label: 'QR Codes', href: '/qr', icon: QrCode },
+  { label: 'Compress Files', href: '/tools/compress', icon: FileDown },
 ];

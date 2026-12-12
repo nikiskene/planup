@@ -1,4 +1,5 @@
 // src/App.tsx
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './contexts/WorkspaceContext';
@@ -41,6 +42,8 @@ import AnalyticsPage from './pages/crm/campaigns/AnalyticsPage';
 import Unsubscribe from './pages/Unsubscribe';
 import FindProspectsPage from './pages/crm/prospects/FindProspectsPage';
 import CompanyDetailPage from './pages/crm/companies/CompanyDetailPage';
+
+const CompressFiles = lazy(() => import('./pages/tools/CompressFiles'));
 
 function HomeRedirect() {
   const { activeWorkspaceId, loading, isOnlyShopping, error, refreshWorkspaces } = useWorkspace();
@@ -96,6 +99,7 @@ function App() {
               />
 
               {/* Core app */}
+              <Route path="/tools/compress" element={<AppPage><Suspense fallback={<p role="status">Loading compression tool…</p>}><CompressFiles /></Suspense></AppPage>} />
               <Route path="/qr" element={<AppPage><QR /></AppPage>} />
               <Route
                 path="/inbox"
