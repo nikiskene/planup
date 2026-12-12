@@ -1,0 +1,73 @@
+begin;
+insert into auth.users values('11111111-1111-4111-8111-111111111111');
+insert into public.workspaces(id,name,created_by)values('22222222-2222-4222-8222-222222222222','QA','11111111-1111-4111-8111-111111111111');
+insert into public.workspace_members(workspace_id,user_id,role)values('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','owner');
+insert into public.wrxs_mailboxes(id,user_id,account_id,email,encrypted_cache)values('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','account','sender@example.invalid','cipher');
+insert into public.crm_contacts(id,workspace_id,first_name,email)values('44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','Alex','lead@example.invalid');
+insert into public.crm_tags(id,workspace_id,name)values('55555555-5555-4555-8555-555555555555','22222222-2222-4222-8222-222222222222','Tour prospects');
+insert into public.crm_contact_tags(workspace_id,contact_id,tag_id)values('22222222-2222-4222-8222-222222222222','44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555');
+insert into public.wrxs_campaigns(id,workspace_id,created_by,mailbox_id,name,kind,steps,sender_details,time_zone,window_start,window_end,weekdays,start_at) values
+('66666666-6666-4666-8666-666666666666','22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','QA sequence','sequence','[{"delay_days":0,"variants":[{"subject":"Hi","body":"Body"}]},{"delay_days":3,"variants":[{"subject":"Follow-up","body":"Body"}]}]','Example Company, postal address','UTC',0,24,array[0,1,2,3,4,5,6],now()-interval '1 day');
+
+set local role service_role;
+do $$declare c public.wrxs_campaigns%rowtype;stages jsonb;emails jsonb;result jsonb;claim jsonb;r uuid;d1 uuid;d2 uuid;d3 uuid;lease uuid:=gen_random_uuid();uid uuid:='11111111-1111-4111-8111-111111111111';cid uuid:='66666666-6666-4666-8666-666666666666';wid uuid:='22222222-2222-4222-8222-222222222222';mid uuid:='33333333-3333-4333-8333-333333333333';s1 uuid:=gen_random_uuid();s2 uuid:=gen_random_uuid();s3 uuid:=gen_random_uuid();s4 uuid:=gen_random_uuid();s5 uuid:=gen_random_uuid();s6 uuid:=gen_random_uuid();e1 uuid:=gen_random_uuid();e2 uuid:=gen_random_uuid();e3 uuid:=gen_random_uuid();f uuid;begin
+ if has_function_privilege('authenticated','public.wrxs_campaign_move(uuid,uuid,uuid,uuid,uuid,boolean)','execute')or has_table_privilege('anon','public.wrxs_campaign_stage_events','select')then raise exception 'Pipeline actions exposed';end if;
+ stages:=jsonb_build_array(jsonb_build_object('id',s1,'name','New leads','automatic',true),jsonb_build_object('id',s2,'name','Contact made','automatic',false,'reply_stage_id',s3,'reply_policy','any'),jsonb_build_object('id',s3,'name','Send tour outline','automatic',true),jsonb_build_object('id',s4,'name','Outline sent','automatic',false,'no_reply_stage_id',s5,'no_reply_days',5),jsonb_build_object('id',s5,'name','Follow-up due','automatic',true),jsonb_build_object('id',s6,'name','Finished','automatic',false,'terminal',true));
+ emails:=jsonb_build_array(jsonb_build_object('id',e1,'name','Introduction','start_stage_ids',jsonb_build_array(s1),'sent_stage_id',s2,'delay_days',0,'variants','[{"subject":"Hello","body":"Body"}]'::jsonb),jsonb_build_object('id',e2,'name','Tour outline','start_stage_ids',jsonb_build_array(s3),'sent_stage_id',s4,'delay_days',0,'variants','[{"subject":"Outline","body":"Body"}]'::jsonb),jsonb_build_object('id',e3,'name','Reminder','start_stage_ids',jsonb_build_array(s5),'sent_stage_id',s6,'delay_days',0,'variants','[{"subject":"Reminder","body":"Body"}]'::jsonb));
+ result:=public.wrxs_campaign_save(cid,wid,uid,jsonb_build_object('pipeline_stages',stages,'initial_stage_id',s1,'steps',emails));if result?'error'then raise exception 'Pipeline save failed %',result;end if;
+ perform public.wrxs_campaign_add(cid,uid,array['44444444-4444-4444-8444-444444444444'::uuid]);
+ select id into r from public.wrxs_campaign_recipients where campaign_id=cid;
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and pipeline_stage_id=s1 and status='active')then raise exception 'Initial stage enrollment failed';end if;
+ perform public.wrxs_campaign_control(cid,uid,'launch');perform public.wrxs_claim_mailbox(mid,uid,lease,false);
+ claim:=public.wrxs_campaign_claim(mid,lease);d1:=(claim->'delivery'->>'id')::uuid;if d1 is null or(claim->'delivery'->>'rule_id')::uuid<>e1 then raise exception 'Initial email not selected';end if;
+ perform public.wrxs_campaign_finish(d1,'accepted','Hello','Body');
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and pipeline_stage_id=s2 and status='parked')then raise exception 'After-send parking failed';end if;
+ perform public.wrxs_campaign_recover();if(select status from public.wrxs_campaigns where id=cid)<>'running'then raise exception 'Parking completed campaign';end if;
+ if public.wrxs_campaign_claim(mid,lease)is not null then raise exception 'Parking sent email';end if;
+ perform public.wrxs_campaign_feedback(mid,'reply-1','lead@example.invalid','replied',now(),array[(claim->'delivery'->>'message_id')],'Can you send the outline?','question');
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and pipeline_stage_id=s3 and status='active')then raise exception 'Human reply did not activate configured stage';end if;
+ update public.wrxs_campaign_deliveries set created_at=now()-interval '1 day'where id=d1;
+ claim:=public.wrxs_campaign_claim(mid,lease);d2:=(claim->'delivery'->>'id')::uuid;if d2 is null or(claim->'delivery'->>'rule_id')::uuid<>e2 then raise exception 'Second rule not selected';end if;
+ perform public.wrxs_campaign_finish(d2,'accepted','Outline','Body');perform public.wrxs_pipeline_tick(mid);
+ if(select pipeline_stage_id from public.wrxs_campaign_recipients where id=r)<>s4 then raise exception 'No-reply timer fired early';end if;
+ update public.wrxs_campaign_feedback set occurred_at=now()-interval '10 days'where message_id='reply-1';update public.wrxs_campaign_recipients set stage_entered_at=now()-interval '6 days'where id=r;
+ perform public.wrxs_pipeline_tick(mid);
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and pipeline_stage_id=s5 and status='active')then raise exception 'No-reply timer did not activate follow-up stage';end if;
+ -- Moving backwards must not resend a previous rule.
+ perform public.wrxs_campaign_move(cid,uid,r,s5,s1,false);
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and status='parked'and error_code='email_already_sent')then raise exception 'Backwards movement allowed duplicate email';end if;
+ begin perform public.wrxs_campaign_move(cid,uid,r,s5,s3,false);raise exception 'Stale move allowed';exception when raise_exception then if sqlerrm='Stale move allowed'then raise;end if;end;
+ begin perform public.wrxs_campaign_move(cid,gen_random_uuid(),r,s1,s3,false);raise exception 'Foreign move allowed';exception when raise_exception then if sqlerrm='Foreign move allowed'then raise;end if;end;
+ perform public.wrxs_campaign_move(cid,uid,r,s1,s5,false);update public.wrxs_campaign_deliveries set created_at=now()-interval '1 day'where id=d2;
+ claim:=public.wrxs_campaign_claim(mid,lease);d3:=(claim->'delivery'->>'id')::uuid;if d3 is null then raise exception 'Follow-up not claimed';end if;
+ begin perform public.wrxs_campaign_move(cid,uid,r,s5,s6,false);raise exception 'In-flight lead moved';exception when raise_exception then if sqlerrm='In-flight lead moved'then raise;end if;end;
+ perform public.wrxs_campaign_finish(d3,'unknown',null,null,'send_outcome_unknown');
+ begin perform public.wrxs_campaign_move(cid,uid,r,s5,s6,false);raise exception 'Unknown send lead moved';exception when raise_exception then if sqlerrm='Unknown send lead moved'then raise;end if;end;
+ perform public.wrxs_campaign_finish(d3,'accepted','Reminder','Body');
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and pipeline_stage_id=s6 and status='completed')then raise exception 'Final stage not reached';end if;
+ if(select count(*)from public.wrxs_campaign_deliveries where recipient_id=r)<>3 or(select count(*)from public.crm_interactions where contact_id='44444444-4444-4444-8444-444444444444')<>3 then raise exception 'Send history duplicated or missing';end if;
+ -- Reopening through a manual move leaves the campaign paused.
+ perform public.wrxs_campaign_move(cid,uid,r,s6,s1,false);
+ if(select status from public.wrxs_campaigns where id=cid)<>'paused'then raise exception 'Manual move resumed completed campaign';end if;
+ -- Stable rule IDs/order are retained after launch; stage labels can change.
+ result:=public.wrxs_campaign_save(cid,wid,uid,jsonb_build_object('steps',jsonb_build_array(emails->1,emails->0,emails->2)));
+ if result->>'error'<>'pipeline_email_identity_locked'then raise exception 'Existing email identities reordered';end if;
+ stages:=jsonb_set(stages,'{1,name}','"Awaiting response"');stages:=jsonb_set(stages,'{1,reply_policy}','"reviewed"');
+ result:=public.wrxs_campaign_save(cid,wid,uid,jsonb_build_object('pipeline_stages',stages));if result?'error'then raise exception 'Rename failed';end if;
+ insert into public.crm_contacts(id,workspace_id,email)values(md5('pipeline reviewed')::uuid,wid,'reviewed@example.invalid');perform public.wrxs_campaign_add(cid,uid,array[md5('pipeline reviewed')::uuid]);select id into r from public.wrxs_campaign_recipients where email='reviewed@example.invalid';perform public.wrxs_campaign_control(cid,uid,'resume');update public.wrxs_campaign_deliveries set created_at=now()-interval '1 day';
+ claim:=public.wrxs_campaign_claim(mid,lease);d1:=(claim->'delivery'->>'id')::uuid;perform public.wrxs_campaign_finish(d1,'accepted','Hello','Body');
+ perform public.wrxs_campaign_feedback(mid,'reply-reviewed','reviewed@example.invalid','replied',now(),array[(claim->'delivery'->>'message_id')],'Interested','interested');
+ if(select pipeline_stage_id from public.wrxs_campaign_recipients where id=r)<>s2 then raise exception 'Unreviewed reply advanced approval gate';end if;
+ perform public.wrxs_campaign_recover();if(select status from public.wrxs_campaigns where id=cid)<>'running'then raise exception 'Awaiting approval completed campaign';end if;
+ update public.wrxs_campaign_feedback set reviewed=true where message_id='reply-reviewed'returning id into f;perform public.wrxs_pipeline_reply(f,true);
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and pipeline_stage_id=s3 and status='active')then raise exception 'Reviewed reply did not advance';end if;
+ perform public.wrxs_campaign_feedback(mid,'auto-reply-test','reviewed@example.invalid','auto_reply',now(),array[(claim->'delivery'->>'message_id')],'Out of office','auto_reply');
+ if not exists(select 1 from public.wrxs_campaign_recipients where id=r and status='auto_reply'and pipeline_stage_id=s3)then raise exception 'Automatic reply advanced the pipeline';end if;
+ perform public.wrxs_campaign_unsubscribe((select unsubscribe_token from public.wrxs_campaign_recipients where id=r));
+ perform public.wrxs_campaign_move(cid,uid,r,s3,s5,false);
+ if(select status from public.wrxs_campaign_recipients where id=r)<>'unsubscribed'then raise exception 'Moving an unsubscribed lead reactivated sending';end if;
+ if(select count(*)from public.wrxs_campaign_stage_events where campaign_id=cid)<8 then raise exception 'Pipeline movement audit missing';end if;
+end $$;
+reset role;
+rollback;
+select 'PASS: named stage config/enrollment; automatic send and parking; reply and approved-reply gates; five-day no-reply transition; drag-back duplicate prevention; stale/foreign/in-flight guards; paused reopening; immutable rule IDs; Interactions and stage audit' result;

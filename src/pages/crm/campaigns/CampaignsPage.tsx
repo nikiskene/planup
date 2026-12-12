@@ -1,3 +1,4 @@
+import PipelineBoard, { PipelineSettings, EmailRouting } from './PipelineBoard';
 import MessageEditor from './MessageEditor';
 import type { AnalyticsCampaign } from '../../../../supabase/functions/_shared/campaign-analytics-types';
 import DOMPurify from 'dompurify';
@@ -21,6 +22,7 @@ type Config = {
   tags: { id: string; name: string }[];
 };
 type Detail = {
+  pipeline_events?: import('../../../lib/campaigns').PipelineEvent[];
   analytics_summary?: AnalyticsCampaign | null;
   campaign: Campaign;
   recipients: CampaignRecipient[];
@@ -247,7 +249,7 @@ function Editor({
     };
   };
   return (
-    <div className="mx-auto max-w-6xl pb-10">
+    <div className={`mx-auto pb-10 ${c.pipeline_stages ? 'max-w-[1600px]' : 'max-w-6xl'}`}>
       <button onClick={onBack} className="mb-4 inline-flex items-center gap-2 text-sm text-gray-600">
         <ArrowLeft size={16} />
         All campaigns
@@ -397,6 +399,33 @@ function Editor({
           })}
         </section>
       )}
+      {c.pipeline_stages && (
+        <PipelineBoard
+          campaign={c}
+          events={detail.pipeline_events || []}
+          recipients={recipients}
+          deliveries={deliveries}
+          disabled={
+            Boolean(busy) ||
+            Boolean(c.archived_at) ||
+            !['draft', 'running', 'paused', 'completed'].includes(detail.campaign.status) ||
+            JSON.stringify([c.pipeline_stages, c.steps, c.initial_stage_id]) !==
+              JSON.stringify([
+                detail.campaign.pipeline_stages,
+                detail.campaign.steps,
+                detail.campaign.initial_stage_id,
+              ])
+          }
+          onMove={(recipient, stage, send) =>
+            void act(send ? 'queue_stage_email' : 'move_stage', {
+              recipient_id: recipient.id,
+              expected_stage: recipient.pipeline_stage_id || null,
+              stage_id: stage,
+            })
+          }
+        />
+      )}
+      <PipelineSettings campaign={c} disabled={!editable || Boolean(busy)} onChange={update} />
       <fieldset disabled={!editable || Boolean(busy)} className="rounded-2xl border bg-white p-5">
         <legend className="px-2 font-semibold">Campaign settings</legend>
         <div className="mb-5 space-y-3">
@@ -604,7 +633,9 @@ function Editor({
         </p>
       </fieldset>
       <section className="mt-5 rounded-2xl border bg-white p-5">
-        <h2 className="font-semibold">{c.kind === 'sequence' ? 'Stages' : 'Message'}</h2>
+        <h2 className="font-semibold">
+          {c.pipeline_stages ? 'Campaign emails' : c.kind === 'sequence' ? 'Stages' : 'Message'}
+        </h2>
         <p className="mt-2 text-xs text-gray-500">
           Personalisation: {'{{first_name}}'}, {'{{last_name}}'}, {'{{name}}'}, {'{{company}}'}, {'{{email}}'}. Missing
           values become empty text; check your preview. The message text is combined with your mailbox’s rich-text
@@ -614,8 +645,24 @@ function Editor({
           {c.steps.map((step, i) => (
             <div key={i} className="rounded-xl border bg-gray-50 p-4">
               <div className="mb-3 flex items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold">{i === 0 ? 'Initial email' : `Stage ${i + 1}`}</h3>
-                {i > 0 && (
+                <h3 className="text-sm font-semibold">
+                  {c.pipeline_stages
+                    ? step.name || `Email ${i + 1}`
+                    : i === 0
+                      ? 'Initial email'
+                      : `Stage ${i + 1}`}
+                </h3>
+                {c.pipeline_stages && draftAudience && i > 0 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={() => update({ steps: c.steps.filter((_, index) => index !== i) })}
+                    className="text-xs text-red-700"
+                  >
+                    Remove email
+                  </button>
+                )}
+                {i > 0 && !c.pipeline_stages && (
                   <div className="flex items-center gap-2 text-sm">
                     <label>
                       Wait{' '}
@@ -640,6 +687,13 @@ function Editor({
                   </div>
                 )}
               </div>
+              <EmailRouting
+                campaign={c}
+                step={step}
+                index={i}
+                disabled={!editable || Boolean(busy)}
+                onChange={(value) => updateStep(i, value)}
+              />
               <div className={`grid gap-4 ${step.variants.length > 1 ? 'md:grid-cols-2' : ''}`}>
                 {step.variants.map((variant, v) => (
                   <div key={v}>
@@ -682,13 +736,31 @@ function Editor({
             </div>
           ))}
         </fieldset>
-        {draftAudience && c.kind === 'sequence' && (
+        {editable && c.kind === 'sequence' && (draftAudience || Boolean(c.pipeline_stages)) && (
           <button
             className={`${button} mt-4`}
             disabled={Boolean(busy) || c.steps.length >= 10}
-            onClick={() => update({ steps: [...c.steps, { delay_days: 3, variants: [{ subject: '', body: '' }] }] })}
+            onClick={() =>
+              update({
+                steps: [
+                  ...c.steps,
+                  {
+                    delay_days: c.pipeline_stages ? 0 : 3,
+                    variants: [{ subject: '', body: '' }],
+                    ...(c.pipeline_stages
+                      ? {
+                          id: crypto.randomUUID(),
+                          name: `Email ${c.steps.length + 1}`,
+                          start_stage_ids: [],
+                          sent_stage_id: '',
+                        }
+                      : {}),
+                  },
+                ],
+              })
+            }
           >
-            Add follow-up stage
+            {c.pipeline_stages ? 'Add email' : 'Add follow-up stage'}
           </button>
         )}
       </section>
@@ -713,7 +785,7 @@ function Editor({
             return (
               <div key={i} className="mt-4 rounded-xl border bg-white p-4">
                 <p className="text-xs text-gray-500">
-                  Stage {i + 1} · To: {sample.email}
+                  {c.pipeline_stages ? step.name || `Email ${i + 1}` : `Stage ${i + 1}`} · To: {sample.email}
                 </p>
                 <h3 className="mt-3 font-semibold">{render(v.subject, sample) || '(Subject)'}</h3>
                 {v.body_html ? (
@@ -854,7 +926,10 @@ function Editor({
                 <div className="min-w-0 text-sm">
                   <p className="break-all font-medium">{r.email}</p>
                   <p className="mt-1 text-xs text-gray-500">
-                    {r.status.replace(/_/g, ' ')} · Stage {Math.min(r.step + 1, c.steps.length)}
+                    {r.status.replace(/_/g, ' ')} ·{' '}
+                    {c.pipeline_stages
+                      ? c.pipeline_stages.find((s) => s.id === r.pipeline_stage_id)?.name || 'Not placed'
+                      : `Stage ${Math.min(r.step + 1, c.steps.length)}`}
                     {c.kind === 'ab' ? ` · Variant ${r.variant === 0 ? 'A' : 'B'}` : ''}
                     {r.error_code ? ` · ${r.error_code.replace(/_/g, ' ')}` : ''}
                   </p>

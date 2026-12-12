@@ -1,3 +1,4 @@
+import { createPipeline } from './campaign-pipeline.ts';
 import { cleanSignature, messageText } from './signature-html.ts';
 import { analyzeCampaigns, loadAnalytics, modelEvidence } from './campaign-analytics.ts';
 import { intents } from './campaign-insights.ts';
@@ -5,7 +6,7 @@ import { CampaignError, uuid, validateCampaign, type Campaign } from './campaign
 import type { CampaignDb } from './campaign-worker.ts';
 const json = (body: unknown, method = 'POST'): RequestInit => ({ method, body: JSON.stringify(body) });
 const recipientFields =
-  'id,campaign_id,contact_id,email,data,variant,step,status,next_at,first_sent_at,last_sent_at,error_code';
+  'id,campaign_id,contact_id,email,data,variant,step,status,next_at,first_sent_at,last_sent_at,error_code,pipeline_stage_id,stage_entered_at';
 export function createCampaignHandler(
   config: { base: string; anon: string; appUrl: string; enabled: boolean; aiKey?: string; aiModel?: string },
   db: CampaignDb,
@@ -197,6 +198,9 @@ export function createCampaignHandler(
                 variants: Array.from({ length: kind === 'ab' ? 2 : 1 }, () => ({ subject: '', body: '' })),
               },
             ],
+            ...(kind === 'sequence'
+              ? createPipeline([{ delay_days: 0, variants: [{ subject: '', body: '' }] }])
+              : {}),
           }),
           headers: { Prefer: 'return=representation' },
         });
@@ -220,6 +224,32 @@ export function createCampaignHandler(
         !['get', 'save_lesson', 'review_intent', 'save_outcome'].includes(String(body.action))
       )
         throw new CampaignError('campaign_archived');
+      if (body.action === 'move_stage' || body.action === 'queue_stage_email') {
+        if (
+          !uuid(body.recipient_id) ||
+          !uuid(body.stage_id) ||
+          (body.expected_stage !== null && !uuid(body.expected_stage))
+        )
+          throw new CampaignError('invalid_pipeline');
+        const rr = await db<{ id: string; pipeline_stage_id: string | null; status: string }[]>(
+          `wrxs_campaign_recipients?id=eq.${body.recipient_id}&campaign_id=eq.${campaign.id}&select=id,pipeline_stage_id,status`,
+        );
+        if (!rr[0]) throw new CampaignError('invalid_recipient');
+        if (rr[0].pipeline_stage_id !== body.expected_stage) throw new CampaignError('pipeline_stale');
+        if (rr[0].status === 'needs_review') throw new CampaignError('pending_campaign_send');
+        await db(
+          'rpc/wrxs_campaign_move',
+          json({
+            p_campaign: campaign.id,
+            p_user: user.id,
+            p_recipient: body.recipient_id,
+            p_expected: body.expected_stage,
+            p_stage: body.stage_id,
+            p_send: body.action === 'queue_stage_email',
+          }),
+        );
+        return reply({ ok: true });
+      }
       if (body.action === 'save_lesson') {
         const text = (key: string) =>
           typeof body[key] === 'string' ? (body[key] as string).trim().slice(0, 3000) : '';
@@ -244,6 +274,7 @@ export function createCampaignHandler(
           `wrxs_campaign_feedback?id=eq.${rows[0].id}&campaign_id=eq.${campaign.id}`,
           json({ intent: body.intent, reviewed: true }, 'PATCH'),
         );
+        await db('rpc/wrxs_pipeline_reply', json({ p_feedback: rows[0].id, p_reviewed: true }));
         return reply({ ok: true });
       }
       if (body.action === 'save_outcome') {
@@ -276,8 +307,19 @@ export function createCampaignHandler(
             `wrxs_campaign_deliveries?campaign_id=eq.${campaign.id}&select=id,recipient_id,step,status,error_code,created_at,accepted_at&order=created_at.desc&limit=5000`,
           ),
         ]);
+        const pipeline_events = campaign.pipeline_stages
+          ? await db(
+              `wrxs_campaign_stage_events?campaign_id=eq.${campaign.id}&select=id,recipient_id,from_stage,to_stage,reason,created_at&order=created_at.desc&limit=100`,
+            )
+          : [];
         const report = await loadAnalytics(db, workspace, user.id, campaign.id, null);
-        return reply({ campaign, recipients, deliveries, analytics_summary: report?.campaigns?.[0] || null });
+        return reply({
+          campaign,
+          recipients,
+          deliveries,
+          pipeline_events,
+          analytics_summary: report?.campaigns?.[0] || null,
+        });
       }
       if (body.action === 'save') {
         if (!['draft', 'paused'].includes(campaign.status)) throw new CampaignError('pause_before_editing');
@@ -382,18 +424,27 @@ export function createCampaignHandler(
             `wrxs_campaign_recipients?id=eq.${rr[0].id}&status=eq.needs_review`,
             json({ status: 'active', error_code: null, next_at: new Date().toISOString() }, 'PATCH'),
           );
-        } else if (body.resolution === 'resume_auto_reply' && rr[0].status === 'auto_reply')
+        } else if (body.resolution === 'resume_auto_reply' && rr[0].status === 'auto_reply') {
           await db(
             `wrxs_campaign_recipients?id=eq.${rr[0].id}&status=eq.auto_reply`,
             json(
               {
-                status: rr[0].step < campaign.steps.length ? 'active' : 'completed',
+                status: campaign.pipeline_stages
+                  ? 'parked'
+                  : rr[0].step < campaign.steps.length
+                    ? 'active'
+                    : 'completed',
                 next_at: new Date().toISOString(),
               },
               'PATCH',
             ),
           );
-        else throw new CampaignError('invalid_resolution');
+          if (campaign.pipeline_stages)
+            await db(
+              'rpc/wrxs_pipeline_queue',
+              json({ p_campaign: campaign.id, p_recipient: rr[0].id, p_force: false }),
+            );
+        } else throw new CampaignError('invalid_resolution');
         return reply({ ok: true });
       }
       throw new CampaignError('invalid_action');
