@@ -164,6 +164,22 @@ describe('LeadOcean server authorization and retrieval', () => {
     const cache = f.calls.find((c) => c.path === 'rpc/wrxs_cache_prospects')!;
     expect(JSON.parse(String(cache.init?.body))).toMatchObject({ p_workspace: workspace, p_people: [{ person_id: '123' }] });
   });
+  it.each([50, 100])('accepts a %i-result page and preserves cursor paging', async (limit) => {
+    const f = fixture();
+    const response = await f.handle(post({ action: 'search', filters: { country: ['AT'] }, limit, cursor: 'next-page' }));
+    expect(response.status).toBe(200);
+    const url = new URL(String(f.fetcher.mock.calls.find(([url]) => String(url).includes('/people/search'))![0]));
+    expect(url.searchParams.get('limit')).toBe(String(limit));
+    expect(url.searchParams.get('cursor')).toBe('next-page');
+  });
+  it('accepts 100 selected prospects but rejects a larger import', async () => {
+    const f = fixture();
+    const person_ids = Array.from({ length: 100 }, (_, i) => String(i + 1));
+    expect((await f.handle(post({ action: 'import', person_ids }))).status).toBe(200);
+    const call = f.calls.find((c) => c.path === 'rpc/wrxs_import_prospects_tagged')!;
+    expect(JSON.parse(String(call.init?.body)).p_people).toHaveLength(100);
+    expect((await f.handle(post({ action: 'import', person_ids: [...person_ids, '101'] }))).status).toBe(400);
+  });
   it('refuses partial searches when LeadOcean drops a requested filter', async () => {
     const f = fixture();
     const original = f.fetcher.getMockImplementation()!;
@@ -211,6 +227,6 @@ describe('LeadOcean server authorization and retrieval', () => {
       p_user: user,
       p_people: ['123'], p_tag_name: null,
     });
-    expect((await f.handle(post({ action: 'import', person_ids: Array(26).fill('123') }))).status).toBe(400);
+    expect((await f.handle(post({ action: 'import', person_ids: Array(101).fill('123') }))).status).toBe(400);
   });
 });

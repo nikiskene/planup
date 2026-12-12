@@ -20,6 +20,9 @@ const messages: Record<string, string> = {
   unauthorized: 'Please sign in again.',
   confirm_email: 'Confirm your WRXS email before searching.',
 };
+export class ProspectRequestError extends Error {
+  constructor(public code: string, message: string) { super(message); this.name = 'ProspectRequestError'; }
+}
 export async function prospectRequest<T>(workspace: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('wrxs-prospects', {
     body: { ...body, workspace_id: workspace },
@@ -33,7 +36,7 @@ export async function prospectRequest<T>(workspace: string, body: Record<string,
         /* Safe fallback. */
       }
     }
-    throw new Error(messages[code] || 'Unable to complete the prospect request. Please try again.');
+    throw new ProspectRequestError(code, messages[code] || 'Unable to complete the prospect request. Please try again.');
   }
   return data as T;
 }
