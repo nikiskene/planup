@@ -802,7 +802,7 @@ export default function AnalyticsPage() {
                 </section>
               )}
               <section className={card}>
-                <h2 className="font-semibold">Sent revisions and stage performance</h2>
+                <h2 className="font-semibold">Sent email revisions and performance</h2>
                 <p className="mt-1 text-xs text-gray-500">
                   Immutable snapshots preserve what was sent. Historical messages without a captured template
                   are explicitly marked.

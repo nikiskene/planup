@@ -1,6 +1,23 @@
 export type CampaignKind = 'regular' | 'ab' | 'sequence';
 export type Variant = { subject: string; body: string; body_html?: string };
-export type Step = { delay_days: number; variants: Variant[] };
+export type PipelineStage = {
+  id: string;
+  name: string;
+  automatic: boolean;
+  terminal?: boolean;
+  reply_stage_id?: string | null;
+  reply_policy?: 'any' | 'reviewed';
+  no_reply_stage_id?: string | null;
+  no_reply_days?: number;
+};
+export type Step = {
+  delay_days: number;
+  variants: Variant[];
+  id?: string;
+  name?: string;
+  start_stage_ids?: string[];
+  sent_stage_id?: string;
+};
 export type Campaign = {
   id: string;
   workspace_id: string;
@@ -9,6 +26,8 @@ export type Campaign = {
   kind: CampaignKind;
   mailbox_id: string | null;
   steps: Step[];
+  pipeline_stages?: PipelineStage[] | null;
+  initial_stage_id?: string | null;
   sender_details: string;
   track_opens?: boolean;
   track_clicks?: boolean;
@@ -44,6 +63,8 @@ export type Recipient = {
   last_sent_at: string | null;
   unsubscribe_token: string;
   error_code: string | null;
+  pipeline_stage_id?: string | null;
+  stage_entered_at?: string | null;
 };
 export const tokens = ['first_name', 'last_name', 'name', 'company', 'email'];
 export const uuid = (v: unknown): v is string =>
@@ -72,12 +93,25 @@ export function validateCampaign(
     throw new CampaignError('invalid_steps');
   const steps = input.steps.map((raw, i) => {
     const s = raw as Step;
-    if (!Number.isInteger(s.delay_days) || s.delay_days < 0 || s.delay_days > 90 || (i > 0 && s.delay_days < 1))
+    if (
+      !Number.isInteger(s.delay_days) ||
+      s.delay_days < 0 ||
+      s.delay_days > 90 ||
+      (i > 0 && !Array.isArray(input.pipeline_stages) && s.delay_days < 1)
+    )
       throw new CampaignError('invalid_delay');
     if (!Array.isArray(s.variants) || s.variants.length !== (kind === 'ab' ? 2 : 1))
       throw new CampaignError('invalid_variants');
     return {
-      delay_days: i === 0 ? 0 : s.delay_days,
+      delay_days: i === 0 && !Array.isArray(input.pipeline_stages) ? 0 : s.delay_days,
+      ...(Array.isArray(input.pipeline_stages)
+        ? {
+            id: s.id,
+            name: typeof s.name === 'string' ? s.name.trim().slice(0, 100) : `Email ${i + 1}`,
+            start_stage_ids: s.start_stage_ids,
+            sent_stage_id: s.sent_stage_id,
+          }
+        : {}),
       variants: s.variants.map((v) => {
         if (
           typeof v.subject !== 'string' ||
@@ -100,6 +134,82 @@ export function validateCampaign(
       }),
     };
   });
+  let pipeline_stages: PipelineStage[] | null = null;
+  let initial_stage_id: string | null = null;
+  if (input.pipeline_stages != null) {
+    if (
+      !Array.isArray(input.pipeline_stages) ||
+      input.pipeline_stages.length < 1 ||
+      input.pipeline_stages.length > 20
+    )
+      throw new CampaignError('invalid_pipeline');
+    pipeline_stages = input.pipeline_stages.map((raw: PipelineStage) => {
+      if (
+        !raw ||
+        typeof raw !== 'object' ||
+        !uuid(raw.id) ||
+        typeof raw.name !== 'string' ||
+        !raw.name.trim() ||
+        raw.name.length > 80 ||
+        typeof raw.automatic !== 'boolean' ||
+        (raw.terminal !== undefined && typeof raw.terminal !== 'boolean') ||
+        (raw.terminal && raw.automatic)
+      )
+        throw new CampaignError('invalid_pipeline');
+      if (raw.reply_policy !== undefined && !['any', 'reviewed'].includes(raw.reply_policy))
+        throw new CampaignError('invalid_pipeline');
+      if (
+        raw.no_reply_stage_id &&
+        (!Number.isInteger(raw.no_reply_days) ||
+          Number(raw.no_reply_days) < 1 ||
+          Number(raw.no_reply_days) > 90)
+      )
+        throw new CampaignError('invalid_pipeline');
+      return {
+        id: raw.id,
+        name: raw.name.trim(),
+        automatic: raw.automatic,
+        terminal: Boolean(raw.terminal),
+        reply_stage_id: raw.reply_stage_id || null,
+        reply_policy: raw.reply_policy || 'reviewed',
+        no_reply_stage_id: raw.no_reply_stage_id || null,
+        no_reply_days: raw.no_reply_days || 5,
+      };
+    });
+    const ids = pipeline_stages.map((s) => s.id),
+      rules = new Set<string>(),
+      starts = new Set<string>();
+    if (
+      new Set(ids).size !== ids.length ||
+      !uuid(input.initial_stage_id) ||
+      !ids.includes(input.initial_stage_id)
+    )
+      throw new CampaignError('invalid_pipeline');
+    initial_stage_id = input.initial_stage_id;
+    for (const stage of pipeline_stages)
+      if (
+        (stage.reply_stage_id && !ids.includes(stage.reply_stage_id)) ||
+        (stage.no_reply_stage_id &&
+          (!ids.includes(stage.no_reply_stage_id) || stage.no_reply_stage_id === stage.id))
+      )
+        throw new CampaignError('invalid_pipeline');
+    for (const step of steps) {
+      if (
+        !uuid(step.id) ||
+        rules.has(step.id) ||
+        !step.start_stage_ids?.length ||
+        !uuid(step.sent_stage_id) ||
+        !ids.includes(step.sent_stage_id) ||
+        step.start_stage_ids.includes(step.sent_stage_id)
+      )
+        throw new CampaignError('invalid_pipeline');
+      rules.add(step.id);
+      for (const id of step.start_stage_ids) {
+        if (!ids.includes(id) || starts.has(id)) throw new CampaignError('invalid_pipeline');
+        starts.add(id);
+      }
+    }
+  }
   const time_zone = typeof input.time_zone === 'string' ? input.time_zone : 'Europe/Vienna';
   try {
     new Intl.DateTimeFormat('en', { timeZone: time_zone });
@@ -142,6 +252,8 @@ export function validateCampaign(
   if (after_send_add_tags.some((id) => after_send_remove_tags.includes(id)))
     throw new CampaignError('conflicting_campaign_tags');
   return {
+    pipeline_stages,
+    initial_stage_id,
     track_opens: input.track_opens !== false,
     track_clicks: input.track_clicks !== false,
     experiment_brief,
