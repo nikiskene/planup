@@ -1,3 +1,4 @@
+import { prospectJobs } from './prospect-jobs.ts';
 import { normalizePerson, ProspectError, UUID, validateFilters, type Catalog, type Prospect } from './prospect-data.ts';
 export type ProspectDb = <T>(path: string, init?: RequestInit) => Promise<T>;
 export type ProspectConfig = {
@@ -142,6 +143,7 @@ export function createProspectHandler(config: ProspectConfig, db: ProspectDb, re
       const available = Boolean(config.apiKey) && config.allowedWorkspaces.includes(workspace);
       if (body.action === 'config') return reply({ available, ...(available ? { catalog: await catalog(), tags: await db(`crm_tags?workspace_id=eq.${workspace}&select=id,name&order=name`) } : {}) });
       if (!available) return reply({ error: 'workspace_not_enabled' }, 403);
+      if (['saved_list','saved_save','saved_delete','job_create','job_control','job_activity'].includes(String(body.action))) return reply(await prospectJobs(body,workspace,user.id,db,catalog));
       if (!['count', 'search', 'reveal', 'import'].includes(String(body.action)))
         return reply({ error: 'invalid_action' }, 400);
       if (body.action === 'count' || body.action === 'search') {

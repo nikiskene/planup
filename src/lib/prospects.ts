@@ -1,6 +1,11 @@
 import { supabase } from './supabase';
 export type { Prospect, Catalog, Filters } from '../../supabase/functions/_shared/prospect-data';
 const messages: Record<string, string> = {
+  invalid_saved_search: 'Enter a search name and valid criteria.',
+  saved_search_not_found: 'Saved search not found. Refresh and try again.',
+  invalid_job: 'Choose a saved search, destination tag and valid target.',
+  invalid_job_budget: 'Check the daily and weekly budgets.',
+  job_closed: 'This job is stopped or complete. Create another job to continue.',
   workspace_not_enabled: 'LeadOcean is not enabled for this workspace. Switch to Niki Skene or ask your administrator.',
   workspace_access_required: 'You need workspace write access to find and save prospects.',
   provider_key_invalid: 'The LeadOcean API key needs to be checked in Supabase.',

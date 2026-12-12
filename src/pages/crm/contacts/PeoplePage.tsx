@@ -7,8 +7,9 @@ import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import { useToast } from '../../../contexts/ToastContext';
 import useCrmContacts from './useCrmContacts';
 import ContactsList from './ContactsList';
+import BulkStatusDialog from './BulkStatusDialog';
 import BulkTagsDialog from './BulkTagsDialog';
-import { bulkEditLeadTags, type BulkTagMode } from '../../../lib/leadTags';
+import { bulkEditLeadStatus, bulkEditLeadTags, type BulkTagMode } from '../../../lib/leadTags';
 import ContactModal from './ContactModal';
 import type { ContactRow } from './types';
 import { fullName, sanitizeUrl } from './utils';
@@ -32,6 +33,7 @@ export function PeoplePage() {
   const [activityTab, setActivityTab] = useState<ActivityTab>('active');
   const [query, setQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [statusOpen, setStatusOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState('');
@@ -85,6 +87,17 @@ export function PeoplePage() {
       await reload();
     } catch (cause) { setBulkError(cause instanceof Error ? cause.message : 'Unable to update lead tags.'); }
     finally { setBulkBusy(false); }
+  }
+
+  async function applyStatus(status: string | null) {
+    if(!activeWorkspaceId || !canEditTags || !selectedIds.size || bulkBusy) return;
+    setBulkBusy(true);setBulkError('');setBulkNotice('');
+    try {
+      const count=await bulkEditLeadStatus(activeWorkspaceId,[...selectedIds],status);
+      setStatusOpen(false);setSelectedIds(new Set());
+      await reload();setBulkNotice(`Category updated on ${count} selected leads.`);
+    } catch(cause) {setBulkError(cause instanceof Error?cause.message:'Unable to change lead categories.');}
+    finally {setBulkBusy(false);}
   }
 
   const create = async (event: React.FormEvent) => {
@@ -161,9 +174,10 @@ export function PeoplePage() {
       </div><div className="flex max-w-md flex-1 items-center gap-2 rounded-lg border border-gray-200 bg-white p-2"><Search size={18} className="text-gray-500" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people…" className="w-full px-2 py-2 text-sm focus:outline-none" />{query ? <button onClick={() => setQuery('')}><X size={16} /></button> : null}</div></div>
       {canEditTags && visible.length > 0 && !loading && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3">
         <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" aria-label="Select all visible leads" ref={element => { if (element) element.indeterminate = selectedIds.size > 0 && !visible.every(row => selectedIds.has(row.id)); }} disabled={bulkBusy} checked={visible.length > 0 && visible.every(row => selectedIds.has(row.id))} onChange={event => setSelectedIds(new Set(event.target.checked ? visible.map(row => row.id) : []))}/>Select all visible leads</label>
-        <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-gray-500">{selectedIds.size} selected</span>{selectedIds.size > 0 && <button type="button" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())} className="text-sm text-gray-600">Clear selection</button>}<button type="button" disabled={!selectedIds.size || bulkBusy || loadingTags} onClick={() => {setBulkError('');setBulkOpen(true);}} className="rounded-xl bg-gray-950 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">Edit tags</button></div>
+        <div className="flex flex-wrap items-center gap-3"><span className="text-sm text-gray-500">{selectedIds.size} selected</span>{selectedIds.size > 0 && <button type="button" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())} className="text-sm text-gray-600">Clear selection</button>}<button type="button" disabled={!selectedIds.size || bulkBusy || loadingTags} onClick={() => {setBulkError('');setBulkOpen(true);}} className="rounded-xl bg-gray-950 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">Edit tags</button><button type="button" disabled={!selectedIds.size || bulkBusy} onClick={() => {setBulkError('');setStatusOpen(true);}} className="rounded-xl border px-4 py-2 text-sm font-medium disabled:opacity-40">Change category / status</button></div>
       </div>}
       {bulkNotice && <p role="status" className="mb-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-800">{bulkNotice}</p>}
+      {statusOpen && <BulkStatusDialog count={selectedIds.size} statuses={statuses} busy={bulkBusy} error={bulkError} onApply={status=>void applyStatus(status)} onClose={()=>setStatusOpen(false)}/>}
       {bulkOpen && <BulkTagsDialog count={selectedIds.size} tags={allTags} busy={bulkBusy} error={bulkError} onApply={(mode,tags) => void applyTags(mode,tags)} onClose={() => setBulkOpen(false)}/>}
       {loading ? <div className="text-gray-600">Loading people…</div> : visible.length ? <ContactsList selectedIds={selectedIds} onToggleSelection={canEditTags ? toggleSelection : undefined} selectionDisabled={bulkBusy} rows={visible} openMenuId={openMenuId} setOpenMenuId={setOpenMenuId} onOpen={(id) => navigate(`/crm/contacts/${id}`)} onEdit={(row) => navigate(`/crm/contacts/${row.id}`)} onDelete={remove} /> : <div className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">No people in this view.</div>}
       <ContactModal open={showNew} title="New person" saving={creating} firstName={form.firstName} setFirstName={(value) => setForm((state) => ({ ...state, firstName: value }))} lastName={form.lastName} setLastName={(value) => setForm((state) => ({ ...state, lastName: value }))}
