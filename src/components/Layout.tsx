@@ -6,7 +6,7 @@ import { NavGroup } from './layout/SidebarNav';
 import WorkspaceMenu from './layout/WorkspaceMenu';
 import SidebarNav from './layout/SidebarNav';
 import MobileNav from './layout/MobileNav';
-import { HOME_NAV_ITEMS, WORK_NAV_ITEMS, CRM_NAV_ITEMS } from './layout/navConfig';
+import { HOME_NAV_ITEMS, WORK_NAV_ITEMS, CRM_NAV_ITEMS, TOOLS_NAV_ITEMS } from './layout/navConfig';
 import { BrandLogo } from './brand/BrandAssets';
 import SyncStatus from './SyncStatus';
 
@@ -49,7 +49,7 @@ export default function Layout({ children }: LayoutProps) {
       </header>
 
       <div className="flex">
-        <SidebarNav homeItems={HOME_NAV_ITEMS} workItems={WORK_NAV_ITEMS} crmItems={CRM_NAV_ITEMS} />
+        <SidebarNav homeItems={HOME_NAV_ITEMS} workItems={WORK_NAV_ITEMS} crmItems={CRM_NAV_ITEMS} toolItems={TOOLS_NAV_ITEMS} />
         <main className="min-w-0 flex-1">
           <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
         </main>
@@ -62,6 +62,7 @@ export default function Layout({ children }: LayoutProps) {
           ...CRM_NAV_ITEMS.slice(1, 3),
           CRM_NAV_ITEMS[4],
           ...WORK_NAV_ITEMS.slice(1),
+          ...TOOLS_NAV_ITEMS,
         ]}
       />
       <dialog
@@ -87,6 +88,7 @@ export default function Layout({ children }: LayoutProps) {
           <NavGroup label="Home" items={HOME_NAV_ITEMS} />
           <NavGroup label="CRM" items={CRM_NAV_ITEMS} />
           <NavGroup label="Work" items={WORK_NAV_ITEMS} />
+          <NavGroup label="Tools" items={TOOLS_NAV_ITEMS} />
         </nav>
       </dialog>
     </div>

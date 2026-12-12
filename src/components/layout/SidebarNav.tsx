@@ -3,7 +3,7 @@
 import { NavLink } from 'react-router-dom';
 import type { NavItem } from './navTypes';
 
-type Props = { homeItems: NavItem[]; workItems: NavItem[]; crmItems: NavItem[] };
+type Props = { homeItems: NavItem[]; workItems: NavItem[]; crmItems: NavItem[]; toolItems: NavItem[] };
 
 export function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
   return (
@@ -27,13 +27,14 @@ export function NavGroup({ label, items }: { label: string; items: NavItem[] }) 
   );
 }
 
-export default function SidebarNav({ homeItems, workItems, crmItems }: Props) {
+export default function SidebarNav({ homeItems, workItems, crmItems, toolItems }: Props) {
   return (
     <aside className="sticky top-[57px] hidden min-h-[calc(100vh-57px)] max-h-[calc(100vh-57px)] overflow-y-auto w-60 shrink-0 border-r border-gray-200 bg-white lg:block">
       <nav className="space-y-5 p-4">
         <NavGroup label="Home" items={homeItems} />
         <NavGroup label="CRM" items={crmItems} />
         <NavGroup label="Work" items={workItems} />
+        <NavGroup label="Tools" items={toolItems} />
         <div className="mx-3 border-t border-gray-100" />
         <div className="px-3 text-xs leading-relaxed text-gray-400">
           Manage your sending mailbox and signature in Mail settings.

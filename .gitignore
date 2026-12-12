@@ -24,3 +24,6 @@ dist-ssr
 .env
 
 supabase/.temp/
+
+# Generated locally from compression dependencies
+public/compression-engine/
