@@ -1,3 +1,4 @@
+import { cleanSignature, messageText } from './signature-html.ts';
 import { analyzeCampaigns, loadAnalytics, modelEvidence } from './campaign-analytics.ts';
 import { intents } from './campaign-insights.ts';
 import { CampaignError, uuid, validateCampaign, type Campaign } from './campaign-data.ts';
@@ -281,6 +282,12 @@ export function createCampaignHandler(
       if (body.action === 'save') {
         if (!['draft', 'paused'].includes(campaign.status)) throw new CampaignError('pause_before_editing');
         const values = validateCampaign(body.campaign as Record<string, unknown>, true);
+        for (const step of values.steps)
+          for (const variant of step.variants)
+            if (variant.body_html) {
+              variant.body_html = cleanSignature(variant.body_html);
+              variant.body = messageText(variant.body_html);
+            }
         if (
           values.mailbox_id &&
           !(

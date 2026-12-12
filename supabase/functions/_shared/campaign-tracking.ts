@@ -41,7 +41,13 @@ export function messageLinks(message: string, signature: string): string[] {
     ),
   ].slice(0, 50);
 }
-export function trackedContent(message: string, signature: string, tracking: Tracking, base: string) {
+export function trackedContent(
+  message: string,
+  signature: string,
+  tracking: Tracking,
+  base: string,
+  messageHtml?: string,
+) {
   const endpoint = base + '/functions/v1/wrxs-campaign-track';
   const targets = new Map(
     (tracking.links || []).map((link) => [link.target, endpoint + '/click?t=' + link.id]),
@@ -64,13 +70,14 @@ export function trackedContent(message: string, signature: string, tracking: Tra
     out += html ? escapeHtml(text.slice(at)) : text.slice(at);
     return html ? out.replace(/\n/g, '<br>') : out;
   };
-  const sig = signature.replace(/href="(https?:[^"<>]+)"/gi, (all, target: string) => {
-    const decoded = target.replace(/&amp;/g, '&');
-    return targets.has(decoded) ? `href="${escapeHtml(targets.get(decoded)!)}"` : all;
-  });
+  const rewrite = (html: string) =>
+    html.replace(/href="(https?:[^"<>]+)"/gi, (all, target: string) => {
+      const decoded = target.replace(/&amp;/g, '&');
+      return targets.has(decoded) ? `href="${escapeHtml(targets.get(decoded)!)}"` : all;
+    });
   return {
     html:
-      `<div>${linkify(message, true)}</div><br>${sig}` +
+      `<div>${messageHtml ? rewrite(messageHtml) : linkify(message, true)}</div><br>${rewrite(signature)}` +
       (tracking.opens
         ? `<img src="${endpoint}/open?t=${tracking.token}" width="1" height="1" alt="" style="display:block;border:0">`
         : ''),

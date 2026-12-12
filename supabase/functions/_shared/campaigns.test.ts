@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { validateCampaign, render, inWindow, mimeMessage, type Campaign } from './campaign-data';
 import { createCampaignHandler } from './campaign-handler';
 import { createCampaignWorker, classifyReply, type CampaignDb } from './campaign-worker';
-import { cleanSignature } from './signature-html';
+import { cleanSignature, messageText } from './signature-html';
 import { encryptionKey, seal } from './mailbox-crypto';
 import { MailboxError, type MicrosoftClient } from './mailbox-service';
 const user = '11111111-1111-4111-8111-111111111111',
@@ -90,6 +90,11 @@ describe('campaign message and signature boundaries', () => {
     expect(html).toContain('<b>Alex</b>');
     for (const v of ['<script', 'onerror', 'javascript:', 'data:', 'background:']) expect(html).not.toContain(v);
     expect(html).toContain('color:#123456');
+  });
+  it('sanitizes linked copy and keeps the URL in the plain-text alternative',()=>{
+    const html=cleanSignature('<p>View <a href="https://example.com/tour" onclick="alert(1)">the tour</a><script>alert(1)</script></p>');
+    expect(html).not.toContain('onclick');expect(html).not.toContain('<script');expect(messageText(html)).toContain('the tour (https://example.com/tour)');
+    expect(validateCampaign({...campaign,steps:[{delay_days:0,variants:[{subject:'Tour',body:'View the tour',body_html:html}]}]}).steps[0].variants[0].body_html).toContain('the tour');
   });
   it('builds Unicode multipart MIME with a deterministic delivery ID, unsubscribe headers and rich signature images', () => {
     const result = atob(

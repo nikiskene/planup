@@ -1,5 +1,5 @@
 export type CampaignKind = 'regular' | 'ab' | 'sequence';
-export type Variant = { subject: string; body: string };
+export type Variant = { subject: string; body: string; body_html?: string };
 export type Step = { delay_days: number; variants: Variant[] };
 export type Campaign = {
   id: string;
@@ -86,12 +86,17 @@ export function validateCampaign(
           /[\r\n]/.test(v.subject) ||
           typeof v.body !== 'string' ||
           (!allowEmpty && !v.body.trim()) ||
-          v.body.length > 20000
+          v.body.length > 20000 ||
+          (v.body_html !== undefined && (typeof v.body_html !== 'string' || v.body_html.length > 40000))
         )
           throw new CampaignError('invalid_message');
-        for (const t of (v.subject + ' ' + v.body).matchAll(/{{(.*?)}}/g))
+        for (const t of (v.subject + ' ' + v.body + ' ' + (v.body_html || '')).matchAll(/{{(.*?)}}/g))
           if (!tokens.includes(t[1].trim())) throw new CampaignError('unknown_placeholder');
-        return { subject: v.subject.trim(), body: v.body.trim() };
+        return {
+          subject: v.subject.trim(),
+          body: v.body.trim(),
+          ...(v.body_html ? { body_html: v.body_html } : {}),
+        };
       }),
     };
   });

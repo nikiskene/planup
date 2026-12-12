@@ -94,6 +94,13 @@ describe('campaign engagement boundaries', () => {
     expect(automatedAgent('Mozilla/5.0 Safari')).toBe(false);
   });
 });
+describe('rich text campaign links',()=>{
+ it('preserves a readable link label while rewriting its destination for tracking',()=>{
+  const result=trackedContent('View the tour (https://example.com/tour)','',{token,opens:true,clicks:true,links:[{id:link,target:'https://example.com/tour'}]},'https://db.example','<p>Read <a href="https://example.com/tour">the tour</a>.</p>');
+  expect(result.html).toContain(`href="https://db.example/functions/v1/wrxs-campaign-track/click?t=${link}">the tour</a>`);
+  expect(result.text).toContain('View the tour');
+ });
+});
 describe('campaign learning and model privacy', () => {
   it('keeps negative intent ahead of interest and excludes quoted mail from heuristic analysis', () => {
     expect(replyIntent('Not interested, no thanks.')).toBe('not_interested');
