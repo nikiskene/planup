@@ -25,7 +25,7 @@ The generated project is committed; XcodeGen is only needed after changing `proj
 | Display name | wrxs |
 | Bundle identifier | cc.wrxs.app |
 | Developer team | Y56U8DFD7X |
-| Version / build | 0.1.0 / 1 |
+| Version / build | 0.1.0 / 2 |
 | Minimum OS | iOS 18.0 |
 | Device families | iPhone and iPad |
 | Suggested App Store Connect SKU | wrxs-ios |

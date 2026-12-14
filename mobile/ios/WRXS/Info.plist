@@ -11,6 +11,7 @@
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UILaunchScreen</key><dict/>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+  <key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
   <key>UIBackgroundModes</key><array><string>audio</string></array>
   <key>NSMicrophoneUsageDescription</key><string>WRXS records meetings you start and saves the audio on this device for transcription.</string>
   <key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>Add a meeting follow-up to the calendar you choose.</string>
