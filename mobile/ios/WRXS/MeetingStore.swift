@@ -57,6 +57,26 @@ final class MeetingStore: NSObject, ObservableObject, AVAudioRecorderDelegate {
     func audioURL(_ meeting: Meeting) -> URL { directory.appendingPathComponent(meeting.audioFilename) }
     func meeting(_ id: UUID) -> Meeting? { meetings.first { $0.id == id } }
 
+    @discardableResult
+    func keep(_ line: TranscriptLine?, as kind: OutcomeKind, in id: UUID, at time: Double? = nil) -> UUID? {
+        guard var current = meeting(id) else { return nil }
+        if let line, let existing = (current.outcomes ?? []).first(where: { $0.sourceLineID == line.id && $0.kind == kind }) {
+            return existing.id
+        }
+        let card = MeetingOutcome(kind: kind, text: line?.text ?? (kind == .moment ? "Review this moment" : ""),
+                                  sourceLineID: line?.id, sourceStart: line?.start ?? time, quote: line?.text)
+        current.outcomes = (current.outcomes ?? []) + [card]
+        save(current)
+        return card.id
+    }
+
+    func updateOutcome(_ outcome: MeetingOutcome, in id: UUID) {
+        guard var current = meeting(id) else { return }
+        if let index = current.outcomes?.firstIndex(where: { $0.id == outcome.id }) { current.outcomes?[index] = outcome }
+        else { current.outcomes = (current.outcomes ?? []) + [outcome] }
+        save(current)
+    }
+
     private func persist(_ meeting: Meeting) throws {
         let url = directory.appendingPathComponent("\(meeting.id).json")
         try JSONEncoder().encode(meeting).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

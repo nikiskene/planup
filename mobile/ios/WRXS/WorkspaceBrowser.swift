@@ -7,11 +7,13 @@ struct DownloadedFile: Identifiable { let id = UUID(); let url: URL }
 final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     @Published var loading = false
     @Published var canGoBack = false
+    @Published var currentPath = ""
     @Published var error: String?
     @Published var download: DownloadedFile?
     let view: WKWebView
     private var requestedPath = "/inbox"
     private var downloadedURL: URL?
+    private var urlObservation: NSKeyValueObservation?
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -26,6 +28,13 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
         view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.isInspectable = _isDebugAssertConfiguration()
+        urlObservation = view.observe(\.url, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.currentPath = self.view.url?.path ?? ""
+                self.canGoBack = self.view.canGoBack
+            }
+        }
     }
 
     func open(_ path: String) {

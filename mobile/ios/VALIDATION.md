@@ -28,3 +28,19 @@ campaign analytics/account setup have not been independently retested through th
 
 No production web deployment, database migration, App Store Connect upload, or TestFlight install
 has been performed as part of these local checks. Signing and distribution are separate steps.
+
+## Build 3 paired work surfaces
+
+- Eleven unit tests passed, including fold-band avoidance, horizontal/tabletop placement, compact
+  fallback, keyboard-size geometry, source-card persistence/deduplication and build-2 metadata decoding.
+- The existing recording UI test passed after the initial paired-layout implementation.
+- Additional UI tests cover keeping a passage, returning to its source and simultaneous wide surfaces.
+  Their subsequent run was blocked before execution by a simulator AX-loaded timeout while the host
+  Mac was locked. They are not recorded as passed.
+- Device Hub manual controls also reported the Mac lock. Full Duo inner/outer/folded pose checks,
+  iPad visual checks, physical keyboard/fold behaviour and authenticated paired web browsing remain
+  pending. The implementation uses the SDK's real ReservedRegion API; geometry unit tests are not
+  evidence that physical folded poses have been exercised.
+
+- Build 3 unsigned arm64 iPhone Release archive succeeded; archived Bundle ID, build number, iPad
+  orientations, app icon and privacy manifest were checked before installation in the Xcode folder.

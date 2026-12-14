@@ -18,6 +18,12 @@ The generated project is committed; XcodeGen is only needed after changing `proj
 - Calendar follow-up editor, message composer on supported devices, and system sharing.
   Phone/SMS/email links from workspace pages open the corresponding system app.
 
+## Duo and wide-window work
+
+See `DUO.md` for paired transcript/outcome surfaces, recording scratchpads, source-linked cards and
+independently browsable workspace companions. Build 3 uses actual fold reservation geometry on
+iOS 27.1+ and retains compact access on smaller displays.
+
 ## Identity and signing
 
 | Setting | Value |
@@ -25,7 +31,7 @@ The generated project is committed; XcodeGen is only needed after changing `proj
 | Display name | wrxs |
 | Bundle identifier | cc.wrxs.app |
 | Developer team | Y56U8DFD7X |
-| Version / build | 0.1.0 / 2 |
+| Version / build | 0.1.0 / 3 |
 | Minimum OS | iOS 18.0 |
 | Device families | iPhone and iPad |
 | Suggested App Store Connect SKU | wrxs-ios |

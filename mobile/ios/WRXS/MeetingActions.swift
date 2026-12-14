@@ -15,6 +15,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct CalendarEditor: UIViewControllerRepresentable {
     let title: String
     let notes: String
+    var startDate: Date? = nil
     @Environment(\.dismiss) private var dismiss
     func makeCoordinator() -> Coordinator { Coordinator { dismiss() } }
     func makeUIViewController(context: Context) -> EKEventEditViewController {
@@ -23,7 +24,7 @@ struct CalendarEditor: UIViewControllerRepresentable {
         let event = EKEvent(eventStore: store)
         event.title = title
         event.notes = notes
-        event.startDate = Date().addingTimeInterval(3600)
+        event.startDate = startDate ?? Date().addingTimeInterval(3600)
         event.endDate = event.startDate.addingTimeInterval(1800)
         controller.eventStore = store
         controller.event = event

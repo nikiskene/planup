@@ -14,13 +14,18 @@ struct MeetingDetailView: View {
     @State private var editing: TranscriptLine?
     @State private var summarising = false
     @State private var retry = false
-    @State private var summaryError: String?
+    @State private var selectedLineID: UUID?
+    @State private var sourceRequest = UUID()
+    @State private var keptID: UUID?
+    @State private var canvasRequest = UUID()
     private var meeting: Meeting? { store.meeting(id) }
     private var busy: Bool { store.processingID != nil || store.preparing || store.activeID != nil || store.starting || summarising }
 
     var body: some View {
         Group {
             if let meeting {
+                PairedSurface(primaryTitle: "Conversation", secondaryTitle: "Outcomes", primaryRequest: sourceRequest, secondaryRequest: canvasRequest) {
+                    ScrollViewReader { scroll in
                 List {
                     Section {
                         TextField("Meeting name", text: binding(\.title)).font(.title2.weight(.bold))
@@ -83,48 +88,45 @@ struct MeetingDetailView: View {
                                             .buttonStyle(.borderless).disabled(store.activeID != nil)
                                         Text(meeting.speakerName(line.speaker)).font(.caption.weight(.semibold)).foregroundStyle(.indigo)
                                         Spacer()
+                                        Menu {
+                                            ForEach([OutcomeKind.action, .decision, .question], id: \.self) { kind in
+                                                Button("Keep as " + kind.rawValue.lowercased(), systemImage: kind.symbol) {
+                                                    selectedLineID = line.id
+                                                    keptID = store.keep(line, as: kind, in: id)
+                                                    canvasRequest = UUID()
+                                                }
+                                            }
+                                        } label: { Label("Keep", systemImage: "arrow.right.square") }
+                                            .font(.caption).accessibilityIdentifier("keep-passage")
                                         Button { editing = line } label: { Image(systemName: "pencil").font(.caption) }
                                             .buttonStyle(.borderless).accessibilityLabel("Edit passage at \(timestamp(line.start))").disabled(busy)
                                     }
                                     Text(line.text).font(.body).textSelection(.enabled)
-                                }.padding(.vertical, 6)
+                                }.padding(.vertical, 6).id(line.id)
+                                    .listRowBackground(selectedLineID == line.id ? Color.indigo.opacity(0.08) : Color(uiColor: .secondarySystemGroupedBackground))
                             }
                         } header: { Text("Transcript") } footer: { Text("Speaker labels and words may need correction, particularly with overlapping speech. Tap a timestamp to check the recording.") }
 
-                        Section("Summary") {
-                            if summarising { HStack { ProgressView(); Text("Summarising on this device…") } }
-                            if !meeting.summary.isEmpty { Text(meeting.summary).textSelection(.enabled) }
-                            if let summaryError { Text(summaryError).font(.caption).foregroundStyle(.secondary) }
-                            Button {
-                                summarising = true; summaryError = nil
-                                Task {
-                                    defer { summarising = false }
-                                    do {
-                                        let summary = try await LocalMeetingSummary.generate(transcript: meeting.transcript)
-                                        update { $0.summary = summary }
-                                    } catch { summaryError = error.localizedDescription }
-                                }
-                            } label: { Label(meeting.summary.isEmpty ? "Create summary and suggested actions" : "Regenerate summary", systemImage: "sparkles") }
-                                .disabled(busy)
-                            Text("AI draft. Check commitments, names and dates against the transcript before acting. Available on devices with Apple Intelligence enabled; no paid AI API is used.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Section("Your notes and next steps") {
-                        TextEditor(text: binding(\.notes)).frame(minHeight: 100).accessibilityLabel("Meeting notes")
-                        Button { sheet = .calendar } label: { Label("Schedule a follow-up", systemImage: "calendar.badge.plus") }
-                        if MFMessageComposeViewController.canSendText() {
-                            Button { sheet = .message } label: { Label("Prepare a message", systemImage: "message") }
-                        }
-                        Button { sheet = .transcript } label: { Label("Share transcript and notes", systemImage: "square.and.arrow.up") }
-                            .disabled(meeting.lines.isEmpty && meeting.notes.isEmpty)
-                        Button { sheet = .audio } label: { Label("Export recording", systemImage: "waveform") }
-                            .disabled(store.activeID == id)
                     }
                     Section {
-                        Text("Private to this device. Changing or signing out of a workspace does not remove local meetings. Shared exports leave WRXS only when you choose a destination.")
+                        Button { sheet = .audio } label: { Label("Export recording", systemImage: "waveform") }
+                            .disabled(store.activeID == id)
+                        Text("Use Keep to turn a passage into an action, decision or question. The original words stay attached.")
                             .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("conversation-surface")
+                .onChange(of: sourceRequest) { _, _ in
+                    if let selectedLineID { withAnimation { scroll.scrollTo(selectedLineID, anchor: .center) } }
+                }
+                    }
+                } secondary: {
+                    MeetingOutcomesView(id: id, highlightedID: keptID, summarising: $summarising) { card in
+                        selectedLineID = card.sourceLineID ?? meeting.lines.first(where: { $0.start >= (card.sourceStart ?? 0) })?.id
+                        sourceRequest = UUID()
+                        if store.activeID == nil, let time = card.sourceStart {
+                            do { try player.seek(time, play: true) } catch { store.error = error.localizedDescription }
+                        }
                     }
                 }
                 .sheet(item: $sheet) { selected in

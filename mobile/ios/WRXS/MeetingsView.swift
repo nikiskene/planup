@@ -10,6 +10,7 @@ struct MeetingsView: View {
     @State private var showSetup = false
     @State private var path: [UUID] = []
     @State private var pendingDelete: UUID?
+    @State private var summarising = false
     private var busy: Bool { store.activeID != nil || store.processingID != nil || store.preparing || store.starting }
     private var filtered: [Meeting] {
         store.meetings.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.transcript.localizedCaseInsensitiveContains(search) || $0.notes.localizedCaseInsensitiveContains(search) }
@@ -17,6 +18,7 @@ struct MeetingsView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            PairedSurface(primaryTitle: "Recorder", secondaryTitle: "Outcomes", compactSwitch: false) {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 16) {
@@ -105,6 +107,17 @@ struct MeetingsView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            } secondary: {
+                if let focused = store.activeID ?? store.meetings.first?.id {
+                    MeetingOutcomesView(id: focused, summarising: $summarising)
+                } else {
+                    ContentUnavailableView {
+                        Label("A second space to think", systemImage: "square.split.2x1")
+                    } description: {
+                        Text("Start a recording here. Keep notes, questions and important moments alongside it.")
+                    }
+                }
+            }
             .navigationTitle("Meetings")
             .searchable(text: $search, prompt: "Search names and conversations")
             .toolbar {
@@ -116,6 +129,11 @@ struct MeetingsView: View {
                 }
             }
             .navigationDestination(for: UUID.self) { MeetingDetailView(id: $0) }
+            .onAppear {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--duo-fixture"), path.isEmpty { path = [DebugFixtures.meetingID] }
+                #endif
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls): if let url = urls.first { Task { await store.importAudio(url) } }

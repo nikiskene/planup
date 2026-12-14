@@ -2,7 +2,14 @@ import SwiftUI
 
 @main
 struct WRXSApp: App {
-    @StateObject private var meetings = MeetingStore()
+    @StateObject private var meetings: MeetingStore
+    init() {
+        let store = MeetingStore()
+        #if DEBUG
+        DebugFixtures.seed(store)
+        #endif
+        _meetings = StateObject(wrappedValue: store)
+    }
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(meetings).tint(.indigo)
@@ -38,7 +45,10 @@ enum AppTab: String, CaseIterable {
 struct RootView: View {
     @EnvironmentObject private var meetings: MeetingStore
     @StateObject private var web = WorkspaceBrowser()
-    @State private var tab: AppTab = ProcessInfo.processInfo.arguments.contains("--meetings") ? .meetings : .today
+    @StateObject private var companion = WorkspaceBrowser()
+    @State private var companionChoice = DeskCompanion.notes
+    @State private var isPaired = false
+    @State private var tab: AppTab = ProcessInfo.processInfo.arguments.contains("--meetings") || ProcessInfo.processInfo.arguments.contains("--duo-fixture") ? .meetings : .today
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,17 +70,8 @@ struct RootView: View {
                         .accessibilityLabel("Workspace menu")
                     }.padding(.horizontal, 20).padding(.vertical, 12)
                     Divider()
-                    WorkspaceWebView(browser: web)
-                        .overlay {
-                            if let error = web.error {
-                                ContentUnavailableView {
-                                    Label("Workspace unavailable", systemImage: "wifi.slash")
-                                } description: { Text(error) } actions: {
-                                    Button("Try again") { web.reload() }.buttonStyle(.borderedProminent)
-                                    Button("Open local meetings") { tab = .meetings }
-                                }.background(.background)
-                            }
-                        }
+                    WorkspaceDesk(primary: web, companion: companion, companionChoice: $companionChoice,
+                                  isPaired: $isPaired, title: tab.rawValue) { tab = .meetings }
                 }.opacity(tab == .meetings ? 0 : 1).allowsHitTesting(tab != .meetings)
                     .accessibilityHidden(tab == .meetings)
                 MeetingsView().opacity(tab == .meetings ? 1 : 0).allowsHitTesting(tab == .meetings)
@@ -83,23 +84,17 @@ struct RootView: View {
                 }.tint(.red)
             }
             Divider()
-            HStack(spacing: 0) {
-                ForEach(AppTab.allCases, id: \.self) { item in
-                    Button {
-                        if item != .meetings { web.open(item.path) }
-                        tab = item
-                    } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: item.symbol).font(.system(size: 20, weight: tab == item ? .semibold : .regular))
-                            Text(item.rawValue).font(.system(size: 10, weight: .semibold))
-                        }.frame(maxWidth: .infinity).padding(.top, 12).padding(.bottom, 8)
-                            .foregroundStyle(tab == item ? Color.indigo : Color.secondary)
-                    }.accessibilityIdentifier("tab-\(item.rawValue.lowercased())")
-                        .accessibilityAddTraits(tab == item ? .isSelected : [])
+            WorkNavigationDock(tab: $tab, paired: isPaired) { item in
+                if item != .meetings {
+                    web.open(item.path)
+                    companionChoice = .suggested(for: item)
+                    if isPaired { companion.open(companionChoice.path) }
                 }
-            }.background(.bar)
+                tab = item
+            }
         }
         .sheet(item: $web.download) { item in ShareSheet(items: [item.url]) }
+        .sheet(item: $companion.download) { item in ShareSheet(items: [item.url]) }
         .onAppear { web.open(tab.path) }
     }
 }

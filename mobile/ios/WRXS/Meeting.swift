@@ -9,6 +9,30 @@ struct TranscriptLine: Codable, Identifiable, Equatable, Sendable {
     var text: String
 }
 
+enum OutcomeKind: String, Codable, CaseIterable, Sendable {
+    case action = "Action", decision = "Decision", question = "Question", moment = "Moment"
+    var symbol: String {
+        switch self {
+        case .action: "checkmark.circle"
+        case .decision: "diamond"
+        case .question: "questionmark.bubble"
+        case .moment: "bookmark"
+        }
+    }
+}
+
+struct MeetingOutcome: Codable, Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var kind: OutcomeKind = .action
+    var text = ""
+    var owner = ""
+    var dueDate: Date?
+    var completed = false
+    var sourceLineID: UUID?
+    var sourceStart: Double?
+    var quote: String?
+}
+
 struct Meeting: Codable, Identifiable, Sendable {
     var id = UUID()
     var title: String
@@ -21,6 +45,8 @@ struct Meeting: Codable, Identifiable, Sendable {
     var speakerNames: [String: String] = [:]
     var notes = ""
     var summary = ""
+    // Optional for backwards-compatible decoding of recordings from builds 1 and 2.
+    var outcomes: [MeetingOutcome]? = nil
     var status = "recorded"
     var warning: String?
 
@@ -29,7 +55,16 @@ struct Meeting: Codable, Identifiable, Sendable {
         lines.map { "[\(timestamp($0.start))] \(speakerName($0.speaker)): \($0.text)" }.joined(separator: "\n\n")
     }
     var exportText: String {
-        "\(title)\n\(createdAt.formatted())\n\n\(summary.isEmpty ? "" : "Summary (AI draft)\n\(summary)\n\n")\(transcript)\n\nNotes\n\(notes)"
+        "\(title)\n\(createdAt.formatted())\n\n\(summary.isEmpty ? "" : "Summary (AI draft)\n\(summary)\n\n")\(transcript)\n\nOutcomes\n\(outcomesText)\n\nNotes\n\(notes)"
+    }
+    var outcomesText: String {
+        (outcomes ?? []).map { card in
+            "\(card.completed ? "✓" : "○") \(card.kind.rawValue): \(card.text)" +
+            (card.owner.isEmpty ? "" : " · \(card.owner)") +
+            (card.dueDate.map { " · \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "") +
+            (card.sourceStart.map { " [\(timestamp($0))]" } ?? "") +
+            (card.quote.map { "\n  Source: “\($0)”" } ?? "")
+        }.joined(separator: "\n")
     }
 }
 
