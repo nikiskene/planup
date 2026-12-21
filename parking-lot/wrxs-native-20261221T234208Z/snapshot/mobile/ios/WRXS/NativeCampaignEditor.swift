@@ -32,6 +32,7 @@ struct NativeCampaignEditor: View {
                     Toggle("Track opens", isOn: boolean("track_opens"))
                     Toggle("Track clicks", isOn: boolean("track_clicks"))
                 }
+                NativeCampaignTagSettings(draft: $draft, tags: store.tags, editable: campaign.status == "draft")
                 Section("Schedule") {
                     DatePicker("Start", selection: Binding(get: { WorkspaceDates.instant(draft["start_at"] as? String ?? "") ?? Date() }, set: { draft["start_at"] = ISO8601DateFormatter().string(from: $0) }))
                     TextField("Time zone", text: text("time_zone")).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -60,10 +61,11 @@ struct NativeCampaignEditor: View {
                         }
                     }
                 }
-                Section { Text("Personalisation: {{first_name}}, {{last_name}}, {{name}}, {{company}}, {{email}}. Tag rules and A/B allocation are preserved. Pipeline routing is configured above. Saving never starts sending.").font(.footnote).foregroundStyle(.secondary) }
+                Section { Text("Personalisation: {{first_name}}, {{last_name}}, {{name}}, {{company}}, {{email}}. A/B allocation is preserved. Tag rules are configured above. Pipeline routing is configured above. Saving never starts sending.").font(.footnote).foregroundStyle(.secondary) }
             }
         } save: {
             guard !store.busy else { throw WorkspaceFailure(message: "Wait for the current request.") }
+            try NativeCampaignTagValidation.validate(draft, original: campaign.values, tags: store.tags, editable: campaign.status == "draft")
             try NativePipelineRules.validate(draft)
             let current = try await store.request("get", ["id": campaign.id])
             guard let values = current["campaign"] as? [String: Any] else { throw WorkspaceFailure(message: "Campaign unavailable.") }

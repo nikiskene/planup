@@ -7,13 +7,13 @@
     "mobile/install-project.py": "419ba6f9b595609ce690658e0123cb145faa3c92d7c2397b331e7b9f5156f67d",
     "mobile/ios/.gitignore": "046e4baa25b0cdc4aaa9dd49f6d79868707858386f13038e23a0a80863cc6c56",
     "mobile/ios/DUO.md": "2f4766dcc00a821d4ee49f40bf78c5c606b2effdf329c1ca9e233637a241ab3e",
-    "mobile/ios/README.md": "d2dc712ffa010d42f8e3317e231454f27f5f485a774ac440b69988b948011fcb",
+    "mobile/ios/README.md": "4a4e4dd953f161c56ab5943f166b85af925a1e5ae59b033b9f9042f72269b07f",
     "mobile/ios/SpeechKit/Package.resolved": "8953d9669f3df91bd60f60d1fc53aaed6c35a165ed52ee7ad0a4559209ce709f",
     "mobile/ios/SpeechKit/Package.swift": "89ee97b1e9c26c6189e15812755790e08573b38b73a8c65bf15c8f95ef1ffbb8",
     "mobile/ios/SpeechKit/Sources/WRXSSpeech/MeetingTranscriber.swift": "66a411e0f45de9d8ba63db963d2f06c25c28f05dfc1b3d50851875d5ea28ca67",
     "mobile/ios/SpeechKit/Tools/SpeechCheck/main.swift": "8349fe85400b0f8b9272ef643991c1423c3e179c12888acc992163f9b1faacb9",
     "mobile/ios/VALIDATION.md": "fdf3a661c8a77a7fb54b1616c54bf8b708254cecb7c032f1b35359355d379d01",
-    "mobile/ios/WRXS.xcodeproj/project.pbxproj": "66761dbf9b8de61de22bda03e1b8527a1a2dfbfe0f3aeeb637b2ec3e1ab3ba47",
+    "mobile/ios/WRXS.xcodeproj/project.pbxproj": "2c49e22a744851476f213667f1534ae224592ec2d5ebaab99856262bac7193aa",
     "mobile/ios/WRXS.xcodeproj/project.xcworkspace/contents.xcworkspacedata": "7f3b00b5c3fdb45242d7b87e1e5c4e25d1fa8129a16c94295ecc4e8ea2235c5f",
     "mobile/ios/WRXS.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "77ad5325fc6d0784986f111db2948ab93839c07c3cbbbde06ef3a9a345f4d405",
     "mobile/ios/WRXS.xcodeproj/xcshareddata/xcschemes/WRXS.xcscheme": "78e33b76583d61d287d3892c7652f3b6adf5f5b3aa0a6ebdb860d33ec8c49959",
@@ -44,9 +44,10 @@
     "mobile/ios/WRXS/MeetingStore.swift": "c58839c4f388450403dd9f34f4a54ab1fe952ec9a6cd6a67ed25a0b15eef2c7a",
     "mobile/ios/WRXS/MeetingsView.swift": "bd3ca02b3abd72d90be11b6fa20b73e53fb056d525e1ad07a481823b594f71c3",
     "mobile/ios/WRXS/NativeCampaignDetails.swift": "6572e7a293adb7b34e15753deb9709482c8b06e46860399aa479115c087f417e",
-    "mobile/ios/WRXS/NativeCampaignEditor.swift": "e4cae820e71a9bbc028927616ccba96c71b2175f9c2163772d7ac1665ff01384",
+    "mobile/ios/WRXS/NativeCampaignEditor.swift": "fc3ef83cb05a3c076c3c6820bcfda5acec2eb9db2d7a1682827a7323db10ceba",
     "mobile/ios/WRXS/NativeCampaignPipeline.swift": "e751434a2415a7e2f5129ae596ff6807070f5c33b82134e8c0b650ee4fb7e374",
-    "mobile/ios/WRXS/NativeCampaigns.swift": "d26329756541252b35cacf369c85f264fac34ce221f6e3f04a82f553b130e1ff",
+    "mobile/ios/WRXS/NativeCampaignTags.swift": "ce0c59a8cacdee0327da9f978deccb5b3b9572b7411a75f749da8fbf304458b7",
+    "mobile/ios/WRXS/NativeCampaigns.swift": "d132bb81d552f50e0fb5c8e831528ae71db4b58231d69e7d7988cdcc8b71b98b",
     "mobile/ios/WRXS/NativeDeliveryReview.swift": "c4b9ca6ef71ad4afd38e39fbd745ab8e1b56863c4d743c889bb6a9c21a8c4246",
     "mobile/ios/WRXS/NativeLeadAttention.swift": "94afc7d8cd970afb80fce25079dda98971fb95fe560a558a6c5016558e2c2329",
     "mobile/ios/WRXS/NativeNotes.swift": "2979cfc6e792b64e9ddfee78f7fc756b59242115e0840e29425d83cc1a2a23e5",
@@ -77,5 +78,6 @@
     "mobile/ios/WRXSUITests/RecorderUITests.swift": "3354b530b71472d5c07235c87bd472b71669064e767e687bf6cb4b0ad0068556",
     "mobile/ios/project.yml": "cd2bb1192472a95abd6708c88d2610f94977b7f7bcc1874e4c0e5e144834495a",
     "src/pages/Shopping.tsx": "db358f83ff47de31255f782cdf1d8497de58522694ae531d0578db9296642454"
-  }
+  },
+  "updated_at_utc": "2026-12-21T23:43:26.586820+00:00"
 }

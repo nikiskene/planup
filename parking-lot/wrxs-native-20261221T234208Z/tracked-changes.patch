@@ -1,5 +1,5 @@
 diff --git a/mobile/ios/README.md b/mobile/ios/README.md
-index e88af95..5d97efc 100644
+index e88af95..c09be9c 100644
 --- a/mobile/ios/README.md
 +++ b/mobile/ios/README.md
 @@ -5,9 +5,10 @@ The generated project is committed; XcodeGen is only needed after changing `proj
@@ -16,7 +16,7 @@ index e88af95..5d97efc 100644
  - Native room recording, input meter, pause/resume, background recording, interruption handling,
    audio import, playback and seeking.
  - Local multilingual transcription (English/German included) and offline speaker diarization.
-@@ -118,3 +119,240 @@ Review the privacy policy to cover the local recorder and user-directed exports
+@@ -118,3 +119,255 @@ Review the privacy policy to cover the local recorder and user-directed exports
  FluidAudio is pinned to commit `e2097ea7cca9e1457c927d16e3aea97053f0e3b0`.
  Its license and bundled third-party notices are included under `WRXS/Licenses`.
  Model terms remain available from the upstream repositories referenced by FluidAudio.
@@ -257,11 +257,26 @@ index e88af95..5d97efc 100644
 +- No real campaigns, recipients or deliveries were mutated during implementation. No schema
 +  migration, backend or web deployment. No builds, tests, simulator sessions or runtime validation
 +  were performed, as requested. XcodeGen only registered source files.
++
++## Native Campaign Tag Automation
++
++- Campaign editing now includes searchable tag selection for additions/removals after first-email
++  acceptance and extra audience exclusions, matching existing server fields. Campaign details
++  displays the saved rules for review. Each rule accepts up to 20 existing workspace tags.
++- Adding/removing the same tag is prevented; unavailable saved tags remain visible and can be
++  explicitly cleared on drafts. Save validation detects missing, conflicting or duplicate tags.
++- The existing database trigger restricts automation edits to draft campaigns, so paused/launched
++  rules are read-only. This preserves current server behaviour without a backend migration.
++- Product text explains acceptance versus delivery, unchanged tags after failed/uncertain sends,
++  shared sent-tag duplicate protection and explicit audience enrollment. Picker changes affect
++  only the local campaign draft until Save; no contacts/tags/campaigns were mutated during work.
++- No backend or web deployment. No builds, tests, simulator sessions or runtime validation were
++  performed, as requested. XcodeGen only registered source files.
 diff --git a/mobile/ios/WRXS.xcodeproj/project.pbxproj b/mobile/ios/WRXS.xcodeproj/project.pbxproj
-index bddb801..172d783 100644
+index bddb801..edd22c9 100644
 --- a/mobile/ios/WRXS.xcodeproj/project.pbxproj
 +++ b/mobile/ios/WRXS.xcodeproj/project.pbxproj
-@@ -7,33 +7,58 @@
+@@ -7,33 +7,59 @@
  	objects = {
  
  /* Begin PBXBuildFile section */
@@ -305,6 +320,7 @@ index bddb801..172d783 100644
  		BABA3865BB7233491881FE72 /* WRXSSpeech in Frameworks */ = {isa = PBXBuildFile; productRef = A5F278D057C35BEA7456DD5C /* WRXSSpeech */; };
  		BDAB5FE448770D34F32BD8AE /* LuxTtsEnglishG2P-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 01C16FB39C3F6DC3630C5509 /* LuxTtsEnglishG2P-LICENSE.md */; };
  		BE08EF2D0AD799EBFE1DA918 /* MeetingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68DF87746DD5EFC0A91DED9 /* MeetingTests.swift */; };
++		C1A0138AFF1FC28961736A69 /* NativeCampaignTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0EC3E19D74F689EF79D8E6 /* NativeCampaignTags.swift */; };
 +		CBA125FCB06FBB4843AD674A /* NativePeopleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 874246051C5F8FA79A4DE00D /* NativePeopleViews.swift */; };
 +		CF42E1584556D7A8781DBC79 /* CampaignResultsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C657E9B37D82AE65330199 /* CampaignResultsModels.swift */; };
  		CFA681A9BEB29F9FB2348C89 /* WorkspaceBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23DC2BC96E6389281666D5E2 /* WorkspaceBrowser.swift */; };
@@ -320,7 +336,7 @@ index bddb801..172d783 100644
  		F9A66B90F4B1E785386B01D8 /* DebugFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */; };
  /* End PBXBuildFile section */
  
-@@ -56,39 +81,64 @@
+@@ -56,39 +82,65 @@
  
  /* Begin PBXFileReference section */
  		00FECAB3A3745D960CC0F84E /* JapaneseG2P-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "JapaneseG2P-LICENSE.md"; sourceTree = "<group>"; };
@@ -355,6 +371,7 @@ index bddb801..172d783 100644
 +		7455B9556B6FFCD563F1BA25 /* ServiceConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceConfiguration.swift; sourceTree = "<group>"; };
  		75FB1E6EBDB2C85397145120 /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
  		781730B53D26CD0299B632CC /* mattmireles-LICENSE */ = {isa = PBXFileReference; path = "mattmireles-LICENSE"; sourceTree = "<group>"; };
++		7C0EC3E19D74F689EF79D8E6 /* NativeCampaignTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCampaignTags.swift; sourceTree = "<group>"; };
 +		874246051C5F8FA79A4DE00D /* NativePeopleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePeopleViews.swift; sourceTree = "<group>"; };
  		8D8A34C8ABF8F4C6A9611378 /* KokoroAneSpanishFrenchG2P-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "KokoroAneSpanishFrenchG2P-LICENSE.md"; sourceTree = "<group>"; };
  		930B769034509220849D2290 /* WRXSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WRXSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -385,7 +402,7 @@ index bddb801..172d783 100644
  		F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugFixtures.swift; sourceTree = "<group>"; };
  /* End PBXFileReference section */
  
-@@ -189,7 +239,9 @@
+@@ -189,7 +241,9 @@
  		FDBF61BE6BA04EFE77B3E636 /* WRXS */ = {
  			isa = PBXGroup;
  			children = (
@@ -395,7 +412,7 @@ index bddb801..172d783 100644
  				F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */,
  				49A12F4F97221A51E3668DBA /* Info.plist */,
  				964E7DF83FA02BA2AAA7AD97 /* LocalMeetingSummary.swift */,
-@@ -199,10 +251,33 @@
+@@ -199,10 +253,34 @@
  				0F91D063BC5723893803376C /* MeetingOutcomesView.swift */,
  				982002D207A53F3D9E1DF143 /* MeetingStore.swift */,
  				ED09854E394380A11BDE7559 /* MeetingsView.swift */,
@@ -403,6 +420,7 @@ index bddb801..172d783 100644
 +				C74960418139A9CCD7F8ED63 /* NativeCampaignEditor.swift */,
 +				F16BDDD83B00E9CEA3FC81B8 /* NativeCampaignPipeline.swift */,
 +				18861A44B80FDF84FA32F122 /* NativeCampaigns.swift */,
++				7C0EC3E19D74F689EF79D8E6 /* NativeCampaignTags.swift */,
 +				14B498BB8FF88CA223E31929 /* NativeDeliveryReview.swift */,
 +				287179448FF17B4ED794BC77 /* NativeLeadAttention.swift */,
 +				366B6007F58513470A508420 /* NativeNotes.swift */,
@@ -429,7 +447,7 @@ index bddb801..172d783 100644
  				CB58EE8FD0F29577C0CF0D35 /* WRXSApp.swift */,
  				9C4F373EFF10714C13B9AA04 /* Licenses */,
  			);
-@@ -351,6 +426,8 @@
+@@ -351,6 +429,8 @@
  			isa = PBXSourcesBuildPhase;
  			buildActionMask = 2147483647;
  			files = (
@@ -438,13 +456,14 @@ index bddb801..172d783 100644
  				F9A66B90F4B1E785386B01D8 /* DebugFixtures.swift in Sources */,
  				8D9104F93EB6D82206FE6C51 /* LocalMeetingSummary.swift in Sources */,
  				08D9470FE0C84F67AAB64278 /* Meeting.swift in Sources */,
-@@ -359,10 +436,33 @@
+@@ -359,10 +439,34 @@
  				4E6BE0F1F26E1B415E0DA19B /* MeetingOutcomesView.swift in Sources */,
  				A07C5BBF12C9844FC89D48B8 /* MeetingStore.swift in Sources */,
  				6AFA8945A302072F3B5769B0 /* MeetingsView.swift in Sources */,
 +				19FEFC4EFC700E5D3570CA26 /* NativeCampaignDetails.swift in Sources */,
 +				E475228ACFD405DDE93E84D1 /* NativeCampaignEditor.swift in Sources */,
 +				8A2CC960C6BEB628C2B37A18 /* NativeCampaignPipeline.swift in Sources */,
++				C1A0138AFF1FC28961736A69 /* NativeCampaignTags.swift in Sources */,
 +				358D9CB01D743AB1C8FD43E5 /* NativeCampaigns.swift in Sources */,
 +				EF729E3CD661BD9ED0CCCC5C /* NativeDeliveryReview.swift in Sources */,
 +				01D35B4901B5C2E084A3142A /* NativeLeadAttention.swift in Sources */,

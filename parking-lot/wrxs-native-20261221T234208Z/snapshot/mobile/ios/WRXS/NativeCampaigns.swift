@@ -148,6 +148,12 @@ private struct NativeCampaignDetail: View {
                     Text("\(campaign.values["window_start"] as? Int ?? 0):00–\(campaign.values["window_end"] as? Int ?? 0):00 · up to \(campaign.values["daily_limit"] as? Int ?? 0)/day · \(campaign.values["interval_minutes"] as? Int ?? 0) minutes apart").font(.caption)
                     if let code = campaign.values["error_code"] as? String { Text(code.replacingOccurrences(of: "_", with: " ")).foregroundStyle(.orange) }
                 }
+                Section("Saved tag automation") {
+                    ForEach(NativeCampaignTagRule.allCases) { rule in
+                        let ids = campaign.values[rule.rawValue] as? [String] ?? []
+                        LabeledContent(rule.title, value: ids.isEmpty ? "None" : ids.map { id in store.tags.first { $0.id == id }?.name ?? "Unavailable tag" }.joined(separator: ", "))
+                    }
+                }
                 Section("Saved messages") {
                     let steps = campaign.values["steps"] as? [[String: Any]] ?? []
                     ForEach(steps.indices, id: \.self) { step in

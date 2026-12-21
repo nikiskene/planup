@@ -356,3 +356,18 @@ user's bearer token and existing database access rules. No backend migration is 
 - No real campaigns, recipients or deliveries were mutated during implementation. No schema
   migration, backend or web deployment. No builds, tests, simulator sessions or runtime validation
   were performed, as requested. XcodeGen only registered source files.
+
+## Native Campaign Tag Automation
+
+- Campaign editing now includes searchable tag selection for additions/removals after first-email
+  acceptance and extra audience exclusions, matching existing server fields. Campaign details
+  displays the saved rules for review. Each rule accepts up to 20 existing workspace tags.
+- Adding/removing the same tag is prevented; unavailable saved tags remain visible and can be
+  explicitly cleared on drafts. Save validation detects missing, conflicting or duplicate tags.
+- The existing database trigger restricts automation edits to draft campaigns, so paused/launched
+  rules are read-only. This preserves current server behaviour without a backend migration.
+- Product text explains acceptance versus delivery, unchanged tags after failed/uncertain sends,
+  shared sent-tag duplicate protection and explicit audience enrollment. Picker changes affect
+  only the local campaign draft until Save; no contacts/tags/campaigns were mutated during work.
+- No backend or web deployment. No builds, tests, simulator sessions or runtime validation were
+  performed, as requested. XcodeGen only registered source files.
