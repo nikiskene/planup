@@ -1,0 +1,943 @@
+diff --git a/mobile/ios/README.md b/mobile/ios/README.md
+index e88af95..5d97efc 100644
+--- a/mobile/ios/README.md
++++ b/mobile/ios/README.md
+@@ -5,9 +5,10 @@ The generated project is committed; XcodeGen is only needed after changing `proj
+ 
+ ## Included
+ 
+-- Native tabs for Today, Tasks, People, Results and Meetings. Workspace screens use the existing
+-  `https://wrxs.cc` webapp in a persistent WKWebView with the normal WRXS login. Campaign analytics
+-  are available under Results. No separate mobile backend or database migration is needed.
++- Native SwiftUI Today, Tasks, People, contact details, Results, Notes, Shopping and core workspace
++  settings, including workspace selection. Core campaign management is native; advanced campaign
++  routing, rich-text editing and connected-service setup use the existing `https://wrxs.cc` webapp in session-isolated WKWebViews after native SwiftUI login.
++  Campaign analytics are under Results. No separate mobile backend or database migration is needed.
+ - Native room recording, input meter, pause/resume, background recording, interruption handling,
+   audio import, playback and seeking.
+ - Local multilingual transcription (English/German included) and offline speaker diarization.
+@@ -118,3 +119,240 @@ Review the privacy policy to cover the local recorder and user-directed exports
+ FluidAudio is pinned to commit `e2097ea7cca9e1457c927d16e3aea97053f0e3b0`.
+ Its license and bundled third-party notices are included under `WRXS/Licenses`.
+ Model terms remain available from the upstream repositories referenced by FluidAudio.
++
++## Native account entry (December 21)
++
++- Login, password-reset request, session restoration and Account/sign-out UI are native SwiftUI.
++  The branded dark login does not load `/auth` in WebKit. Password reset links still finish on
++  the existing WRXS website; account creation remains available on the website.
++- Login uses the same Supabase Auth project and public client key as wrxs.cc, subject to its
++  existing rate limits. Passwords are never persisted. Sessions are stored in the device Keychain
++  with `AfterFirstUnlockThisDeviceOnly` accessibility and refreshed on launch.
++- During the workspace migration, the native session seeds a shared nonpersistent WebKit store,
++  restricted to the WRXS main frame. Web token refreshes update Keychain. Sign-out removes the
++  native credential and discards these workspace views; it attempts server revocation, with
++  immediate local sign-out even offline. Local recordings are retained and available before login.
++- The native navigation dock, workspace shortcuts and Account screen remain available across tabs.
++  Workspace page contents are still web-based; this change does not claim a fully native workspace.
++- No tests, builds, simulator sessions or runtime validation were performed for this change,
++  as requested. Xcode project generation only registers the new Swift source files.
++
++## Native Today and Tasks (December 21)
++
++Today and Tasks now read and write the existing Supabase tables directly using the signed-in
++user's bearer token and existing database access rules. No backend migration is required.
++
++- Today groups overdue and due-today tasks using the stored calendar date, as the website does.
++  Its Relationships view carries across due follow-ups, 30-day reconnect reminders, never-contacted
++  people, missing dates and unclassified status rules. Email history is counted only with the
++  existing `home_email_contact_evidence` RPC. Relationship reminder failures are shown explicitly.
++  Contact details and CRM actions still open the existing web workspace in a sheet.
++- Tasks includes status/category filters, search, completion/reopening, and a native editor for
++  title, description, priority, next step, category, due date, waiting-for, estimate and energy.
++  Delete requires confirmation. Assignment and CRM linkage are preserved on edits.
++- Workspace selection is saved per account and passed to remaining web surfaces. Shopping-only
++  memberships cannot use native tasks. Creation, editing and P0 controls honor membership flags;
++  the server remains the final authority. Writes include `updated_at` to detect conflicting edits.
++- This initial native task implementation is online only. It does not import the web app's
++  IndexedDB cache or queue offline writes. Successful responses update the shared native task list;
++  foregrounding, pull-to-refresh and closing a web shortcut refresh from the service. No live
++  realtime subscription is claimed. Native and remaining web sessions exchange refreshed tokens.
++- No tests, builds, simulator sessions or runtime validation were performed. XcodeGen only
++  regenerated source references. Earlier validation records do not cover these new screens.
++
++## Native People and contact details (December 21)
++
++- People uses SwiftUI with name/email/phone/company search, active/passive/all filters,
++  custom relationship statuses and company filtering. Create and edit contact information,
++  active state, company/deal links and relationship status without loading the website.
++- Both Today relationship reminders and People open native contact details. Details include
++  email/call/message/HTTPS LinkedIn actions, linked tasks, tags and paginated activity history.
++  Opening another app does not send anything automatically or log contact.
++- Add/remove existing tags using the established per-contact tag RPC. Log actual contact,
++  unanswered attempts and internal notes separately. Unlike the web Home checkbox, native
++  activity logging leaves follow-up tasks open; the form says so explicitly.
++- Native follow-up scheduling reuses the website's stable reminder ID, updates/consolidates
++  current reminders with conflict checks and reports partial consolidation failures.
++  Archived reminders are excluded from open tasks and attention.
++- Contact edits and deletion check the original updated_at value. Workspace changes invalidate
++  stale reads; all requests use the account token and server RLS. Contact deletion requires
++  confirmation. These screens require internet; no offline write queue is implemented.
++- Bulk contact changes, tag creation, company/deal management and editing/deleting historical
++  interactions remain available in the web app. History here is read-only apart from new logs.
++- No tests, builds, simulator sessions or runtime validation were performed for this change.
++  Project generation only registered the new Swift files. Earlier validation does not cover it.
++
++## Native Results and campaign analytics (December 21)
++
++- Results now uses SwiftUI and Apple Charts, not a WKWebView. It calls the established
++  authenticated `wrxs-campaigns` analytics endpoint, which scopes data to the signed-in
++  campaign creator and active workspace. No backend migration or deployment is required.
++- Filter by campaign or campaign creation period. Metrics remain lifetime totals; daily
++  UTC event activity covers the last 90 days. Archived campaigns remain selectable.
++- Overview includes coverage-aware open/click rates, accepted sends, attributed replies,
++  recorded meetings/conversions, daily trends, campaign totals and attribution/coverage health.
++  Acceptance is not confirmed inbox delivery. Engagement signals and manually recorded outcomes
++  remain distinct. Missing denominators display a dash rather than a fabricated percentage.
++- Comparisons includes A/B rates and 95% Wilson intervals, sent-stage/revision snapshots,
++  link destinations and sending-time buckets. No automatic winner or causal claim is made.
++- Reply evidence, intent totals, saved AI reports and experiment lessons are displayed natively.
++  Manual recipient outcomes can be recorded after a submitted send using the existing endpoint;
++  clearing counted milestones requires confirmation. CSV export uses the native Files interface
++  and escapes spreadsheet formula prefixes.
++- Creating/running campaigns, intent review, wording-feature comparisons, new AI reports and
++  editing experiment lessons remain in web analytics. This screen does not request new AI reports
++  or include reply excerpts in any new AI request. These screens require an internet connection.
++- All five primary tabs now render native content. Remaining web tools open only when explicitly
++  selected from shortcuts. This does not claim that every tool in WRXS has been migrated.
++- No tests, builds, simulator sessions or runtime validation were performed. XcodeGen only
++  registered source files. Previous validation records do not cover these changes.
++
++## Native Notes
++
++- The workspace menu now opens SwiftUI Notes, with headline/body search, category filtering,
++  creation, editing, confirmed deletion and system sharing. Existing task links are preserved
++  because edits only write headline, body and category.
++- Requests use the existing signed-in account and workspace access rules. Shopping-only
++  memberships cannot open Notes; write controls require a writable membership.
++- Updates and deletions match the original updated_at value. A rejected or conflicting save
++  retains the draft and offers sharing a copy. Leaving an edited draft requires confirmation.
++- Notes are online only in this version. Pull to refresh or return to the foreground to reload.
++  No offline write queue, backend change or deployment is included.
++- No tests, builds, simulator sessions or runtime validation were performed, as requested.
++  XcodeGen only registered the new source file.
++
++## Native Shopping
++
++- Shopping now opens SwiftUI from the workspace menu. Browse active/archived lists, search lists
++  and item names, create/rename lists, archive/restore them, and share a list with the system sheet.
++- Add items with debounced suggestions from the existing get_shopping_suggestions RPC. Missing
++  suggestions never block manual entry. Draft text remains after failed saves; leaving it requires
++  confirmation. Creation keeps a stable draft ID to prevent duplicates after lost responses.
++- Checking an item writes the existing is_checked/checked_by/checked_at fields. Bought items remain
++  visible and can be returned to the list. The web Shopping checkbox now uses these same fields,
++  rather than deleting records, and displays checked items after pending items.
++- Item editing/deletion and list management require shopping-write permission or an admin role.
++  Add/check permissions are handled separately; shopping-only users retain their explicit flags.
++  Deleting an item requires confirmation. Archived lists are read-only until restored.
++- All requests use the account token, workspace ID and existing database access rules. Existing
++  records are changed with filters matching their previous values; no shopping schema migration
++  or backend deployment is included. Foregrounding and pull-to-refresh reload the lists.
++- This version is online only and has no realtime subscription or offline write queue.
++- No tests, builds, simulator sessions or runtime validation were performed, as requested.
++  XcodeGen only registered source files. Web changes are local and have not been published.
++
++## Native Workspace Settings
++
++- The workspace menu now opens SwiftUI settings for the workspace name/photo address, your
++  display name, the member directory and permissions, categories, Lead tags and relationship
++  statuses. HTTPS photo addresses are saved without automatically loading external images.
++- Workspace edits require an administrator role. Category/catalog/member management honors
++  manager permission and existing server rules. Own/admin memberships are read-only in the
++  native editor; eligible members can be Contributor, Viewer or shopping-only. Task,
++  administration and shopping permissions have separate controls and an access review before save.
++- Adding a member uses the existing add_member_by_email RPC for registered accounts. No email
++  invitation is sent. Known existing members are directed to their permission editor.
++- Built-in categories/statuses are locked. Custom statuses include the Home attention rule and
++  a built-in fallback when deleting. Tag deletion uses wrxs_delete_lead_tag so affected campaign
++  rules and running campaigns receive the existing server-side treatment, with that effect
++  disclosed before confirmation. Category deletion retains tasks and notes.
++- Profile/workspace/member edits match updated_at. Catalog edits match the old name and
++  updated_at where available. Failed saves keep drafts. New catalog drafts retain an ID to
++  recover a saved row after an uncertain response. Destructive catalog actions require confirmation.
++- Mailboxes/signatures, email capture/subject rules, subscription and Lost & Found open the
++  existing web settings in the same authenticated workspace. These specialised controls are not
++  yet native. Settings reload after those sheets close; closing native settings refreshes workspace
++  membership, task/category data and People catalogs.
++- This implementation is online only. No schema migration, backend or web deployment is included.
++  No tests, builds, simulator sessions or runtime validation were performed, as requested.
++  XcodeGen only registered source files.
++
++## Native Campaign Management
++
++- The workspace menu now opens native active/archived campaign browsing with pagination and
++  search within loaded campaigns. Create Regular, A/B or Multistage drafts through wrxs-campaigns.
++- Native editing covers name, connected sending mailbox, sender details, experiment brief,
++  tracking, start date, time zone, sending hours/weekdays, pacing, subjects and plain-text bodies.
++  Existing pipeline routing, tag rules, delays and rich bodies are preserved. Rich-text bodies
++  and advanced pipeline structures remain editable through the existing web editor.
++- Native audiences include paginated contact search, selection of up to 500 contacts and tag-based
++  addition, using existing eligibility/suppression rules. Adding recipients to running campaigns
++  requires confirmation because it can schedule sending. Recipient removal is draft-only; other
++  campaigns offer stop-follow-ups. Displayed recipients are limited to the API's 500-record detail.
++- Saved messages/schedule are visible before explicit launch/resume confirmation. Pause, cancel,
++  archive and restore use existing server controls. Saving a draft never launches it. No actual
++  campaign, recipient or sending state was changed while implementing these screens.
++- The editor re-fetches its original snapshot before saving to detect intervening edits; the
++  existing API does not provide atomic version-conditional save, so this is not a transactional
++  concurrency guarantee. Failed saves retain the draft. An uncertain create asks users to refresh
++  before retrying, because campaign creation has no idempotency key.
++- Advanced pipeline routing/movement, full audience/delivery review, uncertain-send resolution,
++  tag automation editing, stage creation and rich-text composition remain in the existing web UI.
++  These controls are not claimed as native. Results remains the native analytics screen.
++- All requests use the account's existing authenticated campaign API and workspace scope.
++  No backend migration or deployment is included. XcodeGen only registered source files.
++  No builds, tests, simulator sessions or runtime validation were performed, as requested.
++
++## Native Advanced Pipeline Routing
++
++- Campaign editing now includes pipeline setup from existing messages, named/reordered stages,
++  automatic/parking/final behaviour, the initial stage, reviewed/any-human reply policies,
++  no-reply destinations and timers, and each email's start stages, sent destination and entry delay.
++- Multistage campaigns can append email rules. Drafts can remove rules; after launch existing
++  email IDs and order remain unchanged. Referenced stages cannot be removed locally; the server
++  additionally blocks deleting stages still occupied by leads. Setup mirrors the web stage pairs
++  and preserves sent history via the established save endpoint.
++- Local validation checks stage references and names, unique email start stages and distinct
++  after-send destinations. Saves retain the existing snapshot check and server validation;
++  configuration saves can affect future scheduling and are not an atomic version-conditional save.
++- A native stage-grouped board supports recipient search, manual movement, explicit email queueing
++  and recent stage history. Each action requires confirmation, explains potential sending, and
++  supplies expected_stage to the existing stale-move guard. Blocked/review recipients cannot be
++  queued from this board. No campaign or recipient was changed during implementation.
++- Board data retains the API limits of 500 recipients and 100 recent events. Rich-text editing,
++  full delivery review and uncertain-send resolution still use the existing web editor.
++- No backend changes, migrations or deployment. No builds, tests, simulator sessions or runtime
++  validation were performed, as requested. XcodeGen only registered the new source file.
++
++## In-app Rich-text Campaign Messages
++
++- Every message variant now opens an in-app rich-text composer from the native campaign editor.
++  SwiftUI controls provide bold, italic, underline, bullet/numbered lists, HTTPS links, unlink,
++  undo/redo and insertion of the five supported personalisation fields.
++- The editing surface is a local contenteditable document in an isolated WKWebView, not the
++  hosted WRXS website. It has no remote scripts, fonts, images or network connections. HTML
++  import/paste/export uses a tag allowlist; links require HTTPS without embedded credentials.
++  Navigation, dropped content and embedded resources are blocked. Input is parsed in an inert
++  template before allowed nodes are copied. The server still sanitises HTML on campaign save.
++- Apply updates body/body_html only in the selected variant's local draft. Saving the campaign
++  remains separate. Closing an unchanged composer preserves the original HTML byte for byte;
++  editing normalises it to the supported formatting. Other message/routing fields are retained.
++- Pending edits require discard confirmation. The composer captures the final document before
++  Apply and checks the existing text/HTML size limits. No campaign save or send was performed.
++- No backend changes or deployment. No builds, tests, simulator sessions or runtime validation
++  were performed, as requested. XcodeGen only registered source files.
++
++## Native Delivery Review and Uncertain Sends
++
++- Campaign details now opens native Delivery history and review. Search loaded recipients, filter
++  for attention, inspect delivery IDs, message indices, statuses, error codes, created/accepted
++  times, recipient state and scheduled next attempt. Microsoft acceptance is distinguished from
++  confirmed inbox delivery.
++- Mark-as-sent requires explicit verification in the sending mailbox’s Sent Items. Rejected-send
++  retry is offered only for an unambiguous failed current message with no unknown/submitting
++  delivery or accepted current message. Unknown sends never receive a retry control.
++- Resume-after-auto-reply and stop-follow-ups use the established review/stop actions. Each
++  resolution explains the effect and requires confirmation; resuming/retrying can queue mail.
++- Actions re-fetch evidence and compare recipient status/message index and delivery IDs/statuses
++  before mutation. The existing server API has no atomic expected-delivery-version parameter;
++  this client preflight does not eliminate races between refresh and mutation. Server integration
++  is unchanged. Ambiguous/multiple historical failures are conservatively left for further review.
++- After an uncertain mutation response, resolution controls remain unavailable until refresh.
++  Mutations are never automatically retried. A saved update followed by a failed refresh is
++  reported separately so users can reload without replaying the action.
++- The API supplies up to 500 recipients and the newest 5,000 deliveries. Reaching the delivery cap
++  disables sent/retry/resume resolution because evidence may be incomplete; stop remains
++  available. This screen does not claim complete history beyond those limits.
++- No real campaigns, recipients or deliveries were mutated during implementation. No schema
++  migration, backend or web deployment. No builds, tests, simulator sessions or runtime validation
++  were performed, as requested. XcodeGen only registered source files.
+diff --git a/mobile/ios/WRXS.xcodeproj/project.pbxproj b/mobile/ios/WRXS.xcodeproj/project.pbxproj
+index bddb801..172d783 100644
+--- a/mobile/ios/WRXS.xcodeproj/project.pbxproj
++++ b/mobile/ios/WRXS.xcodeproj/project.pbxproj
+@@ -7,33 +7,58 @@
+ 	objects = {
+ 
+ /* Begin PBXBuildFile section */
++		0176BEA29EBB093B9D42ECAC /* NativePeopleModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 019552B6C592BDE5BB9C35FF /* NativePeopleModels.swift */; };
++		01D35B4901B5C2E084A3142A /* NativeLeadAttention.swift in Sources */ = {isa = PBXBuildFile; fileRef = 287179448FF17B4ED794BC77 /* NativeLeadAttention.swift */; };
+ 		08D9470FE0C84F67AAB64278 /* Meeting.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7F0F476B894B7F8C3017489 /* Meeting.swift */; };
++		10A0B2BB002624B5713C4C41 /* NativeShoppingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54DDA0D44037C08BC8FEC475 /* NativeShoppingViews.swift */; };
+ 		151A04360A83E96551B44CB9 /* PairedSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6626731EA2FE789A937B80EF /* PairedSurface.swift */; };
++		19FEFC4EFC700E5D3570CA26 /* NativeCampaignDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A689BFECD089699EB7CFEEB /* NativeCampaignDetails.swift */; };
+ 		1A636EACBFCA657A01129E42 /* RecorderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7376A4FB9D2C1D5533EBA811 /* RecorderUITests.swift */; };
+ 		1A6EB5858094301FBCD6F36F /* MeetingActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2888F632E498A04A8B0A6DCF /* MeetingActions.swift */; };
++		24DC0D48C4306E56E2FFF728 /* NativeSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A35A653BDDFA1E4C97251DAA /* NativeSettingsViews.swift */; };
++		358D9CB01D743AB1C8FD43E5 /* NativeCampaigns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18861A44B80FDF84FA32F122 /* NativeCampaigns.swift */; };
+ 		483A31E2DA25630C6EB0A903 /* MeetingDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FBDDF9F6E5081C71B1BF94E /* MeetingDetailView.swift */; };
++		4D41E711C213FDAE924DBBDC /* NativePersonEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D36A578BB2542BAFAE311585 /* NativePersonEditor.swift */; };
+ 		4E290B8B5CCBAF9220F591D7 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A55CC58C86459C40A4CCAC18 /* PrivacyInfo.xcprivacy */; };
+ 		4E6BE0F1F26E1B415E0DA19B /* MeetingOutcomesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F91D063BC5723893803376C /* MeetingOutcomesView.swift */; };
++		4EC687921B37068E62288B92 /* NativeResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F007D9690AE4C40F2B5A5D4C /* NativeResultsView.swift */; };
+ 		521AA1895CAF744CECE205EB /* fastcluster.txt in Resources */ = {isa = PBXBuildFile; fileRef = A1F6B96D4DC1942F4208F8F1 /* fastcluster.txt */; };
+ 		546529270D30CDBFD7A33A51 /* WorkspaceDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB1F0317E985E0C727A86A53 /* WorkspaceDesk.swift */; };
+ 		587E8C17D3F1B987EBBB0020 /* NemoTextProcessing-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 9652EE1B91ED07EB354ECE23 /* NemoTextProcessing-LICENSE.md */; };
++		5C36ED91CF2C05D9D5FF88FD /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E27ED2A41E94EB2B7C433D9 /* SignInView.swift */; };
++		60ADE65757A0D734072DDC10 /* NativeNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 366B6007F58513470A508420 /* NativeNotes.swift */; };
++		61AEB528D827585FB9998C13 /* NativeTaskViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E4CAF5367478FA9EA48B53 /* NativeTaskViews.swift */; };
++		676FA80D81027896CBAF4D4A /* NativeWorkspaceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54003CD483F28080268ED5F4 /* NativeWorkspaceStore.swift */; };
+ 		6AFA8945A302072F3B5769B0 /* MeetingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED09854E394380A11BDE7559 /* MeetingsView.swift */; };
+ 		6C759A704EF378CFCDA714E1 /* WRXSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB58EE8FD0F29577C0CF0D35 /* WRXSApp.swift */; };
++		7E2083A24EE2734AB846E3EF /* WorkspaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A2C7E5AE9DEE50EAF8F7DD /* WorkspaceModels.swift */; };
+ 		87EA4B1A6F91C33E6DACE662 /* fastcluster-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 528FF5C1C3901A1B10E11A8A /* fastcluster-LICENSE.md */; };
++		8A2CC960C6BEB628C2B37A18 /* NativeCampaignPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = F16BDDD83B00E9CEA3FC81B8 /* NativeCampaignPipeline.swift */; };
+ 		8D9104F93EB6D82206FE6C51 /* LocalMeetingSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 964E7DF83FA02BA2AAA7AD97 /* LocalMeetingSummary.swift */; };
+ 		95CE5A049C5C4ECD19FADA03 /* VBx.txt in Resources */ = {isa = PBXBuildFile; fileRef = ED4A0A2EFCF1F1DEF6AD7FE3 /* VBx.txt */; };
+ 		97FA884AD3A5B943479340D3 /* PairedWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4BE2FF2DB19DA5CEE5C2A7E /* PairedWorkTests.swift */; };
++		9D0CFAFCD6B0CB877436F5E5 /* NativeRichMessageEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D24F8C9A23AEE40D67856A4 /* NativeRichMessageEditor.swift */; };
++		9D74CEA3B6AC44A2A2B48E32 /* NativeResultsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB6106E47F9F3528844F1A7 /* NativeResultsStore.swift */; };
+ 		A07C5BBF12C9844FC89D48B8 /* MeetingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 982002D207A53F3D9E1DF143 /* MeetingStore.swift */; };
++		A645D430C664D5C42F463B13 /* AccountSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44AB96F33088A786093E244B /* AccountSession.swift */; };
++		AC1D526D633F68FC73AC614D /* ServiceConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7455B9556B6FFCD563F1BA25 /* ServiceConfiguration.swift */; };
+ 		B61DAADF2FB86F2F88CCBD5C /* JapaneseG2P-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 00FECAB3A3745D960CC0F84E /* JapaneseG2P-LICENSE.md */; };
+ 		B8262C2C6DC05600C5906A12 /* vbx-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 32606949836B27C484F406CA /* vbx-LICENSE.md */; };
+ 		BABA3865BB7233491881FE72 /* WRXSSpeech in Frameworks */ = {isa = PBXBuildFile; productRef = A5F278D057C35BEA7456DD5C /* WRXSSpeech */; };
+ 		BDAB5FE448770D34F32BD8AE /* LuxTtsEnglishG2P-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 01C16FB39C3F6DC3630C5509 /* LuxTtsEnglishG2P-LICENSE.md */; };
+ 		BE08EF2D0AD799EBFE1DA918 /* MeetingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68DF87746DD5EFC0A91DED9 /* MeetingTests.swift */; };
++		CBA125FCB06FBB4843AD674A /* NativePeopleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 874246051C5F8FA79A4DE00D /* NativePeopleViews.swift */; };
++		CF42E1584556D7A8781DBC79 /* CampaignResultsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C657E9B37D82AE65330199 /* CampaignResultsModels.swift */; };
+ 		CFA681A9BEB29F9FB2348C89 /* WorkspaceBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23DC2BC96E6389281666D5E2 /* WorkspaceBrowser.swift */; };
+ 		D060D9C1E0289AD5485E48C7 /* KokoroAneSpanishFrenchG2P-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 8D8A34C8ABF8F4C6A9611378 /* KokoroAneSpanishFrenchG2P-LICENSE.md */; };
+ 		D5C69E7A138C2A283E74266B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BDC87F01F8FDE09696254A2F /* Assets.xcassets */; };
+ 		DBD5B635C091CD2E208544AD /* FluidAudio.txt in Resources */ = {isa = PBXBuildFile; fileRef = EF09C25CFEFB1E2E9893EA69 /* FluidAudio.txt */; };
++		DFD14D673202ED684D5B95FF /* NativeSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0691D262E4097FAEF9EF058B /* NativeSettingsStore.swift */; };
++		E475228ACFD405DDE93E84D1 /* NativeCampaignEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74960418139A9CCD7F8ED63 /* NativeCampaignEditor.swift */; };
+ 		EF0961EFD9E847563DF5EC41 /* PairedSurfaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A065B0A3E49F36CE048CD4 /* PairedSurfaceUITests.swift */; };
++		EF729E3CD661BD9ED0CCCC5C /* NativeDeliveryReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14B498BB8FF88CA223E31929 /* NativeDeliveryReview.swift */; };
++		F75725E62DFB37B8866DE6E8 /* NativeShoppingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D903346F3C775BA70C54A670 /* NativeShoppingStore.swift */; };
++		F8BACB56EC4E6333A7DAA2C3 /* NativeSettingsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D6EA28E80C3B3ABAACFCEDB /* NativeSettingsModels.swift */; };
+ 		F9A66B90F4B1E785386B01D8 /* DebugFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */; };
+ /* End PBXBuildFile section */
+ 
+@@ -56,39 +81,64 @@
+ 
+ /* Begin PBXFileReference section */
+ 		00FECAB3A3745D960CC0F84E /* JapaneseG2P-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "JapaneseG2P-LICENSE.md"; sourceTree = "<group>"; };
++		019552B6C592BDE5BB9C35FF /* NativePeopleModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePeopleModels.swift; sourceTree = "<group>"; };
+ 		01C16FB39C3F6DC3630C5509 /* LuxTtsEnglishG2P-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "LuxTtsEnglishG2P-LICENSE.md"; sourceTree = "<group>"; };
++		0691D262E4097FAEF9EF058B /* NativeSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettingsStore.swift; sourceTree = "<group>"; };
+ 		0F91D063BC5723893803376C /* MeetingOutcomesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingOutcomesView.swift; sourceTree = "<group>"; };
+ 		0FBDDF9F6E5081C71B1BF94E /* MeetingDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingDetailView.swift; sourceTree = "<group>"; };
++		14B498BB8FF88CA223E31929 /* NativeDeliveryReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDeliveryReview.swift; sourceTree = "<group>"; };
++		18861A44B80FDF84FA32F122 /* NativeCampaigns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCampaigns.swift; sourceTree = "<group>"; };
+ 		1BB8EFE3EE553518B2E7111C /* conversion-LICENSE */ = {isa = PBXFileReference; path = "conversion-LICENSE"; sourceTree = "<group>"; };
+ 		23DC2BC96E6389281666D5E2 /* WorkspaceBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceBrowser.swift; sourceTree = "<group>"; };
+ 		242FA11ACA1F5F8ACBCE9713 /* WRXSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WRXSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		282BC092E3E934F1C0CEE96F /* WRXS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WRXS.app; sourceTree = BUILT_PRODUCTS_DIR; };
++		287179448FF17B4ED794BC77 /* NativeLeadAttention.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLeadAttention.swift; sourceTree = "<group>"; };
+ 		2888F632E498A04A8B0A6DCF /* MeetingActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingActions.swift; sourceTree = "<group>"; };
+ 		32606949836B27C484F406CA /* vbx-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "vbx-LICENSE.md"; sourceTree = "<group>"; };
++		366B6007F58513470A508420 /* NativeNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeNotes.swift; sourceTree = "<group>"; };
++		38C657E9B37D82AE65330199 /* CampaignResultsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CampaignResultsModels.swift; sourceTree = "<group>"; };
++		3E27ED2A41E94EB2B7C433D9 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
++		44AB96F33088A786093E244B /* AccountSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSession.swift; sourceTree = "<group>"; };
+ 		49A12F4F97221A51E3668DBA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
++		4D24F8C9A23AEE40D67856A4 /* NativeRichMessageEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRichMessageEditor.swift; sourceTree = "<group>"; };
++		4D6EA28E80C3B3ABAACFCEDB /* NativeSettingsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettingsModels.swift; sourceTree = "<group>"; };
+ 		528FF5C1C3901A1B10E11A8A /* fastcluster-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "fastcluster-LICENSE.md"; sourceTree = "<group>"; };
++		54003CD483F28080268ED5F4 /* NativeWorkspaceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWorkspaceStore.swift; sourceTree = "<group>"; };
++		54DDA0D44037C08BC8FEC475 /* NativeShoppingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShoppingViews.swift; sourceTree = "<group>"; };
++		5A689BFECD089699EB7CFEEB /* NativeCampaignDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCampaignDetails.swift; sourceTree = "<group>"; };
++		5CB6106E47F9F3528844F1A7 /* NativeResultsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeResultsStore.swift; sourceTree = "<group>"; };
+ 		6626731EA2FE789A937B80EF /* PairedSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedSurface.swift; sourceTree = "<group>"; };
+ 		7376A4FB9D2C1D5533EBA811 /* RecorderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderUITests.swift; sourceTree = "<group>"; };
++		7455B9556B6FFCD563F1BA25 /* ServiceConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceConfiguration.swift; sourceTree = "<group>"; };
+ 		75FB1E6EBDB2C85397145120 /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
+ 		781730B53D26CD0299B632CC /* mattmireles-LICENSE */ = {isa = PBXFileReference; path = "mattmireles-LICENSE"; sourceTree = "<group>"; };
++		874246051C5F8FA79A4DE00D /* NativePeopleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePeopleViews.swift; sourceTree = "<group>"; };
+ 		8D8A34C8ABF8F4C6A9611378 /* KokoroAneSpanishFrenchG2P-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "KokoroAneSpanishFrenchG2P-LICENSE.md"; sourceTree = "<group>"; };
+ 		930B769034509220849D2290 /* WRXSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WRXSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		964E7DF83FA02BA2AAA7AD97 /* LocalMeetingSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMeetingSummary.swift; sourceTree = "<group>"; };
+ 		9652EE1B91ED07EB354ECE23 /* NemoTextProcessing-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "NemoTextProcessing-LICENSE.md"; sourceTree = "<group>"; };
+ 		982002D207A53F3D9E1DF143 /* MeetingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingStore.swift; sourceTree = "<group>"; };
+ 		A1F6B96D4DC1942F4208F8F1 /* fastcluster.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = fastcluster.txt; sourceTree = "<group>"; };
++		A35A653BDDFA1E4C97251DAA /* NativeSettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettingsViews.swift; sourceTree = "<group>"; };
+ 		A55CC58C86459C40A4CCAC18 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+ 		BDC87F01F8FDE09696254A2F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+ 		C4BE2FF2DB19DA5CEE5C2A7E /* PairedWorkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedWorkTests.swift; sourceTree = "<group>"; };
+ 		C68DF87746DD5EFC0A91DED9 /* MeetingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTests.swift; sourceTree = "<group>"; };
++		C74960418139A9CCD7F8ED63 /* NativeCampaignEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCampaignEditor.swift; sourceTree = "<group>"; };
+ 		CB58EE8FD0F29577C0CF0D35 /* WRXSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WRXSApp.swift; sourceTree = "<group>"; };
++		D0A2C7E5AE9DEE50EAF8F7DD /* WorkspaceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceModels.swift; sourceTree = "<group>"; };
++		D36A578BB2542BAFAE311585 /* NativePersonEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePersonEditor.swift; sourceTree = "<group>"; };
++		D3E4CAF5367478FA9EA48B53 /* NativeTaskViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTaskViews.swift; sourceTree = "<group>"; };
+ 		D5A065B0A3E49F36CE048CD4 /* PairedSurfaceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedSurfaceUITests.swift; sourceTree = "<group>"; };
+ 		D7F0F476B894B7F8C3017489 /* Meeting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Meeting.swift; sourceTree = "<group>"; };
++		D903346F3C775BA70C54A670 /* NativeShoppingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShoppingStore.swift; sourceTree = "<group>"; };
+ 		E484512B3FF2DF050E5E89D0 /* SpeechKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SpeechKit; path = SpeechKit; sourceTree = SOURCE_ROOT; };
+ 		EB1F0317E985E0C727A86A53 /* WorkspaceDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceDesk.swift; sourceTree = "<group>"; };
+ 		ED09854E394380A11BDE7559 /* MeetingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingsView.swift; sourceTree = "<group>"; };
+ 		ED4A0A2EFCF1F1DEF6AD7FE3 /* VBx.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = VBx.txt; sourceTree = "<group>"; };
+ 		EF09C25CFEFB1E2E9893EA69 /* FluidAudio.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = FluidAudio.txt; sourceTree = "<group>"; };
++		F007D9690AE4C40F2B5A5D4C /* NativeResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeResultsView.swift; sourceTree = "<group>"; };
++		F16BDDD83B00E9CEA3FC81B8 /* NativeCampaignPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeCampaignPipeline.swift; sourceTree = "<group>"; };
+ 		F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugFixtures.swift; sourceTree = "<group>"; };
+ /* End PBXFileReference section */
+ 
+@@ -189,7 +239,9 @@
+ 		FDBF61BE6BA04EFE77B3E636 /* WRXS */ = {
+ 			isa = PBXGroup;
+ 			children = (
++				44AB96F33088A786093E244B /* AccountSession.swift */,
+ 				BDC87F01F8FDE09696254A2F /* Assets.xcassets */,
++				38C657E9B37D82AE65330199 /* CampaignResultsModels.swift */,
+ 				F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */,
+ 				49A12F4F97221A51E3668DBA /* Info.plist */,
+ 				964E7DF83FA02BA2AAA7AD97 /* LocalMeetingSummary.swift */,
+@@ -199,10 +251,33 @@
+ 				0F91D063BC5723893803376C /* MeetingOutcomesView.swift */,
+ 				982002D207A53F3D9E1DF143 /* MeetingStore.swift */,
+ 				ED09854E394380A11BDE7559 /* MeetingsView.swift */,
++				5A689BFECD089699EB7CFEEB /* NativeCampaignDetails.swift */,
++				C74960418139A9CCD7F8ED63 /* NativeCampaignEditor.swift */,
++				F16BDDD83B00E9CEA3FC81B8 /* NativeCampaignPipeline.swift */,
++				18861A44B80FDF84FA32F122 /* NativeCampaigns.swift */,
++				14B498BB8FF88CA223E31929 /* NativeDeliveryReview.swift */,
++				287179448FF17B4ED794BC77 /* NativeLeadAttention.swift */,
++				366B6007F58513470A508420 /* NativeNotes.swift */,
++				019552B6C592BDE5BB9C35FF /* NativePeopleModels.swift */,
++				874246051C5F8FA79A4DE00D /* NativePeopleViews.swift */,
++				D36A578BB2542BAFAE311585 /* NativePersonEditor.swift */,
++				5CB6106E47F9F3528844F1A7 /* NativeResultsStore.swift */,
++				F007D9690AE4C40F2B5A5D4C /* NativeResultsView.swift */,
++				4D24F8C9A23AEE40D67856A4 /* NativeRichMessageEditor.swift */,
++				4D6EA28E80C3B3ABAACFCEDB /* NativeSettingsModels.swift */,
++				0691D262E4097FAEF9EF058B /* NativeSettingsStore.swift */,
++				A35A653BDDFA1E4C97251DAA /* NativeSettingsViews.swift */,
++				D903346F3C775BA70C54A670 /* NativeShoppingStore.swift */,
++				54DDA0D44037C08BC8FEC475 /* NativeShoppingViews.swift */,
++				D3E4CAF5367478FA9EA48B53 /* NativeTaskViews.swift */,
++				54003CD483F28080268ED5F4 /* NativeWorkspaceStore.swift */,
+ 				6626731EA2FE789A937B80EF /* PairedSurface.swift */,
+ 				A55CC58C86459C40A4CCAC18 /* PrivacyInfo.xcprivacy */,
++				7455B9556B6FFCD563F1BA25 /* ServiceConfiguration.swift */,
++				3E27ED2A41E94EB2B7C433D9 /* SignInView.swift */,
+ 				23DC2BC96E6389281666D5E2 /* WorkspaceBrowser.swift */,
+ 				EB1F0317E985E0C727A86A53 /* WorkspaceDesk.swift */,
++				D0A2C7E5AE9DEE50EAF8F7DD /* WorkspaceModels.swift */,
+ 				CB58EE8FD0F29577C0CF0D35 /* WRXSApp.swift */,
+ 				9C4F373EFF10714C13B9AA04 /* Licenses */,
+ 			);
+@@ -351,6 +426,8 @@
+ 			isa = PBXSourcesBuildPhase;
+ 			buildActionMask = 2147483647;
+ 			files = (
++				A645D430C664D5C42F463B13 /* AccountSession.swift in Sources */,
++				CF42E1584556D7A8781DBC79 /* CampaignResultsModels.swift in Sources */,
+ 				F9A66B90F4B1E785386B01D8 /* DebugFixtures.swift in Sources */,
+ 				8D9104F93EB6D82206FE6C51 /* LocalMeetingSummary.swift in Sources */,
+ 				08D9470FE0C84F67AAB64278 /* Meeting.swift in Sources */,
+@@ -359,10 +436,33 @@
+ 				4E6BE0F1F26E1B415E0DA19B /* MeetingOutcomesView.swift in Sources */,
+ 				A07C5BBF12C9844FC89D48B8 /* MeetingStore.swift in Sources */,
+ 				6AFA8945A302072F3B5769B0 /* MeetingsView.swift in Sources */,
++				19FEFC4EFC700E5D3570CA26 /* NativeCampaignDetails.swift in Sources */,
++				E475228ACFD405DDE93E84D1 /* NativeCampaignEditor.swift in Sources */,
++				8A2CC960C6BEB628C2B37A18 /* NativeCampaignPipeline.swift in Sources */,
++				358D9CB01D743AB1C8FD43E5 /* NativeCampaigns.swift in Sources */,
++				EF729E3CD661BD9ED0CCCC5C /* NativeDeliveryReview.swift in Sources */,
++				01D35B4901B5C2E084A3142A /* NativeLeadAttention.swift in Sources */,
++				60ADE65757A0D734072DDC10 /* NativeNotes.swift in Sources */,
++				0176BEA29EBB093B9D42ECAC /* NativePeopleModels.swift in Sources */,
++				CBA125FCB06FBB4843AD674A /* NativePeopleViews.swift in Sources */,
++				4D41E711C213FDAE924DBBDC /* NativePersonEditor.swift in Sources */,
++				9D74CEA3B6AC44A2A2B48E32 /* NativeResultsStore.swift in Sources */,
++				4EC687921B37068E62288B92 /* NativeResultsView.swift in Sources */,
++				9D0CFAFCD6B0CB877436F5E5 /* NativeRichMessageEditor.swift in Sources */,
++				F8BACB56EC4E6333A7DAA2C3 /* NativeSettingsModels.swift in Sources */,
++				DFD14D673202ED684D5B95FF /* NativeSettingsStore.swift in Sources */,
++				24DC0D48C4306E56E2FFF728 /* NativeSettingsViews.swift in Sources */,
++				F75725E62DFB37B8866DE6E8 /* NativeShoppingStore.swift in Sources */,
++				10A0B2BB002624B5713C4C41 /* NativeShoppingViews.swift in Sources */,
++				61AEB528D827585FB9998C13 /* NativeTaskViews.swift in Sources */,
++				676FA80D81027896CBAF4D4A /* NativeWorkspaceStore.swift in Sources */,
+ 				151A04360A83E96551B44CB9 /* PairedSurface.swift in Sources */,
++				AC1D526D633F68FC73AC614D /* ServiceConfiguration.swift in Sources */,
++				5C36ED91CF2C05D9D5FF88FD /* SignInView.swift in Sources */,
+ 				6C759A704EF378CFCDA714E1 /* WRXSApp.swift in Sources */,
+ 				CFA681A9BEB29F9FB2348C89 /* WorkspaceBrowser.swift in Sources */,
+ 				546529270D30CDBFD7A33A51 /* WorkspaceDesk.swift in Sources */,
++				7E2083A24EE2734AB846E3EF /* WorkspaceModels.swift in Sources */,
+ 			);
+ 			runOnlyForDeploymentPostprocessing = 0;
+ 		};
+diff --git a/mobile/ios/WRXS/WRXSApp.swift b/mobile/ios/WRXS/WRXSApp.swift
+index 6426289..66b1262 100644
+--- a/mobile/ios/WRXS/WRXSApp.swift
++++ b/mobile/ios/WRXS/WRXSApp.swift
+@@ -1,7 +1,9 @@
+ import SwiftUI
++import WebKit
+ 
+ @main
+ struct WRXSApp: App {
++    @StateObject private var account = AccountSession()
+     @StateObject private var meetings: MeetingStore
+     init() {
+         let store = MeetingStore()
+@@ -12,7 +14,22 @@ struct WRXSApp: App {
+     }
+     var body: some Scene {
+         WindowGroup {
+-            RootView().environmentObject(meetings).tint(.indigo)
++            Group {
++                if account.restoring {
++                    ZStack {
++                        Color(red: 0.035, green: 0.055, blue: 0.12).ignoresSafeArea()
++                        VStack(spacing: 20) {
++                            Text("wrxs.").font(.system(size: 48, weight: .black, design: .rounded)).tracking(-3)
++                            ProgressView("Opening your workspace…")
++                        }.foregroundStyle(.white).tint(.white)
++                    }
++                } else if account.session != nil {
++                    RootView(account: account).id(account.userID)
++                } else {
++                    SignInView()
++                }
++            }.environmentObject(account).environmentObject(meetings).tint(.indigo)
++                .task { await account.restore() }
+                 .alert("WRXS", isPresented: Binding(get: { meetings.error != nil }, set: { if !$0 { meetings.error = nil } })) {
+                     Button("OK") { meetings.error = nil }
+                 } message: { Text(meetings.error ?? "") }
+@@ -44,36 +61,60 @@ enum AppTab: String, CaseIterable {
+ 
+ struct RootView: View {
+     @EnvironmentObject private var meetings: MeetingStore
+-    @StateObject private var web = WorkspaceBrowser()
+-    @StateObject private var companion = WorkspaceBrowser()
+-    @State private var companionChoice = DeskCompanion.notes
+-    @State private var isPaired = false
++    @EnvironmentObject private var account: AccountSession
++    @StateObject private var workspace: NativeWorkspaceStore
++    @StateObject private var results: NativeResultsStore
++    @State private var websiteStore = WKWebsiteDataStore.nonPersistent()
++    @State private var showAccount = false
++    @State private var showNotes = false
++    @State private var showShopping = false
++    @State private var showSettings = false
++    @State private var showCampaigns = false
++    @State private var shortcut: WorkspaceShortcut?
++    @State private var contactRoute: NativeContactRoute?
+     @State private var tab: AppTab = ProcessInfo.processInfo.arguments.contains("--meetings") || ProcessInfo.processInfo.arguments.contains("--duo-fixture") ? .meetings : .today
+ 
++    init(account: AccountSession) {
++        _workspace = StateObject(wrappedValue: NativeWorkspaceStore(account: account))
++        _results = StateObject(wrappedValue: NativeResultsStore(account: account))
++    }
+     var body: some View {
+         VStack(spacing: 0) {
+-            ZStack {
+-                VStack(spacing: 0) {
+-                    HStack {
+-                        Text("wrxs.").font(.system(size: 28, weight: .black, design: .rounded)).tracking(-1.5)
+-                        Spacer()
+-                        if web.loading { ProgressView().controlSize(.small) }
+-                        Button { web.goBack() } label: { Image(systemName: "chevron.left") }.disabled(!web.canGoBack)
+-                            .accessibilityLabel("Back")
+-                        Menu {
+-                            Button("Shopping list", systemImage: "cart") { web.open("/shopping") }
+-                            Button("Notes", systemImage: "note.text") { web.open("/notes") }
+-                            Button("Campaigns", systemImage: "paperplane") { web.open("/crm/campaigns") }
+-                            Button("Settings", systemImage: "gear") { web.open("/settings") }
+-                            Button("Reload", systemImage: "arrow.clockwise") { web.reload() }
+-                        } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+-                        .accessibilityLabel("Workspace menu")
+-                    }.padding(.horizontal, 20).padding(.vertical, 12)
++            HStack {
++                Text("wrxs.").font(.system(size: 28, weight: .black, design: .rounded)).tracking(-1.5)
++                Spacer()
++                Menu {
++                    ForEach(workspace.workspaces) { item in
++                        Button {
++                            Task { await workspace.select(item.id) }
++                        } label: {
++                            if item.id == workspace.activeID { Label(item.name, systemImage: "checkmark") }
++                            else { Text(item.name) }
++                        }
++                    }
++                    Button("Refresh workspaces", systemImage: "arrow.clockwise") { Task { await workspace.start() } }
++                } label: {
++                    Label(workspace.activeWorkspace?.name ?? "Workspace", systemImage: "chevron.down")
++                        .font(.subheadline).lineLimit(1)
++                }.disabled(workspace.writing || workspace.discovering || results.writing)
++                Menu {
++                    Button("Shopping list", systemImage: "cart") { showShopping = true }.disabled(workspace.activeID == nil)
++                    Button("Notes", systemImage: "note.text") { showNotes = true }.disabled(workspace.activeID == nil || workspace.membership?.shoppingOnly == true)
++                    Button("Campaigns", systemImage: "paperplane") { showCampaigns = true }.disabled(workspace.activeID == nil || workspace.membership?.writable != true)
++                    Button("Workspace settings", systemImage: "gear") { showSettings = true }.disabled(workspace.activeID == nil || workspace.membership?.shoppingOnly == true)
+                     Divider()
+-                    WorkspaceDesk(primary: web, companion: companion, companionChoice: $companionChoice,
+-                                  isPaired: $isPaired, title: tab.rawValue) { tab = .meetings }
+-                }.opacity(tab == .meetings ? 0 : 1).allowsHitTesting(tab != .meetings)
+-                    .accessibilityHidden(tab == .meetings)
++                    Button("Account", systemImage: "person.crop.circle") { showAccount = true }
++                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
++                .accessibilityLabel("Workspace menu")
++            }.padding(.horizontal, 20).padding(.vertical, 12)
++            Divider()
++            ZStack {
++                if tab == .today || tab == .tasks {
++                    NativeTaskScreens(store: workspace, today: tab == .today) { id in openContact(id) }
++                        .id(tab)
++                }
++                if tab == .people { NativePeopleView(store: workspace) { openContact($0) } }
++                if tab == .results { NativeResultsView(workspace: workspace, results: results) { openContact($0) } }
+                 MeetingsView().opacity(tab == .meetings ? 1 : 0).allowsHitTesting(tab == .meetings)
+                     .accessibilityHidden(tab != .meetings)
+             }
+@@ -84,17 +125,77 @@ struct RootView: View {
+                 }.tint(.red)
+             }
+             Divider()
+-            WorkNavigationDock(tab: $tab, paired: isPaired) { item in
+-                if item != .meetings {
+-                    web.open(item.path)
+-                    companionChoice = .suggested(for: item)
+-                    if isPaired { companion.open(companionChoice.path) }
+-                }
+-                tab = item
++            WorkNavigationDock(tab: $tab, paired: false) { tab = $0 }
++        }
++        .sheet(isPresented: $showAccount) { AccountView() }
++        .sheet(isPresented: $showCampaigns) {
++            if let workspaceID = workspace.activeID { NativeCampaignsView(account: account, workspaceID: workspaceID, websiteStore: websiteStore) }
++        }
++        .sheet(isPresented: $showSettings, onDismiss: {
++            Task { await workspace.start(); await workspace.loadPeople() }
++        }) {
++            if let workspaceID = workspace.activeID {
++                NativeWorkspaceSettingsView(account: account, workspace: workspace, workspaceID: workspaceID, websiteStore: websiteStore)
++            }
++        }
++        .sheet(isPresented: $showShopping) {
++            if let workspaceID = workspace.activeID {
++                NativeShoppingView(account: account, workspace: workspace, workspaceID: workspaceID)
++            }
++        }
++        .sheet(isPresented: $showNotes) {
++            if let workspaceID = workspace.activeID {
++                NativeNotesView(account: account, workspace: workspace, workspaceID: workspaceID)
+             }
+         }
+-        .sheet(item: $web.download) { item in ShareSheet(items: [item.url]) }
+-        .sheet(item: $companion.download) { item in ShareSheet(items: [item.url]) }
+-        .onAppear { web.open(tab.path) }
++        .sheet(item: $contactRoute) { NativeContactDetail(store: workspace, route: $0) }
++        .sheet(item: $shortcut, onDismiss: { Task { if !workspace.writing { await workspace.start() } } }) { route in
++            NativeWorkspaceShortcut(account: account, store: websiteStore, workspaceID: workspace.activeID, route: route)
++        }
++        .task { await workspace.start() }
++        .onChange(of: workspace.activeID) { _, id in results.selectWorkspace(id) }
++    }
++    private func openContact(_ id: String) {
++        guard let activeID = workspace.activeID else { return }
++        contactRoute = NativeContactRoute(id: id, workspace: activeID)
++    }
++    private func openShortcut(_ title: String, _ path: String) { shortcut = WorkspaceShortcut(title: title, path: path) }
++}
++
++struct WorkspaceShortcut: Identifiable {
++    let id = UUID()
++    let title: String
++    let path: String
++}
++
++struct NativeWorkspaceShortcut: View {
++    @EnvironmentObject private var account: AccountSession
++    @Environment(\.dismiss) private var dismiss
++    @StateObject private var browser: WorkspaceBrowser
++    let workspaceID: String?
++    let route: WorkspaceShortcut
++    init(account: AccountSession, store: WKWebsiteDataStore, workspaceID: String?, route: WorkspaceShortcut) {
++        _browser = StateObject(wrappedValue: WorkspaceBrowser(account: account, store: store))
++        self.workspaceID = workspaceID; self.route = route
++    }
++    var body: some View {
++        NavigationStack {
++            WorkspaceWebView(browser: browser)
++                .overlay {
++                    if let error = browser.error {
++                        ContentUnavailableView { Label("Workspace unavailable", systemImage: "wifi.slash") }
++                        description: { Text(error) }
++                        actions: { Button("Try again") { browser.reload() } }.background(.background)
++                    }
++                }
++                .navigationTitle(route.title).navigationBarTitleDisplayMode(.inline)
++                .toolbar {
++                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
++                    ToolbarItem(placement: .topBarTrailing) { Button { browser.goBack() } label: { Image(systemName: "chevron.left") }.disabled(!browser.canGoBack) }
++                }
++                .task { browser.updateContext(account: account, workspaceID: workspaceID); browser.open(route.path) }
++                .onChange(of: account.session) { _, _ in browser.updateContext(account: account, workspaceID: workspaceID) }
++                .sheet(item: $browser.download) { ShareSheet(items: [$0.url]) }
++        }
+     }
+ }
+diff --git a/mobile/ios/WRXS/WorkspaceBrowser.swift b/mobile/ios/WRXS/WorkspaceBrowser.swift
+index 9b46880..557c2b1 100644
+--- a/mobile/ios/WRXS/WorkspaceBrowser.swift
++++ b/mobile/ios/WRXS/WorkspaceBrowser.swift
+@@ -11,18 +11,21 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate,
+     @Published var error: String?
+     @Published var download: DownloadedFile?
+     let view: WKWebView
++    private weak var account: AccountSession?
+     private var requestedPath = "/inbox"
+     private var downloadedURL: URL?
+     private var urlObservation: NSKeyValueObservation?
+ 
+-    override init() {
++    init(account: AccountSession, store: WKWebsiteDataStore) {
+         let config = WKWebViewConfiguration()
+-        config.websiteDataStore = .default()
+-        // Native navigation replaces only the web mobile tab bar. Desktop/web stays unchanged.
+-        let css = "if(location.hostname==='wrxs.cc'){let s=document.createElement('style');s.textContent='nav.fixed.bottom-0{display:none!important}';document.head.appendChild(s);}"
+-        config.userContentController.addUserScript(WKUserScript(source: css, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
++        config.websiteDataStore = store
++        let bridge = WebAccountBridge(account: account)
++        config.userContentController.add(bridge, name: "wrxsAccount")
++        config.userContentController.addUserScript(WKUserScript(source: Self.sessionScript(account: account, workspaceID: nil), injectionTime: .atDocumentStart, forMainFrameOnly: true))
++        config.userContentController.addUserScript(WKUserScript(source: Self.navigationCSS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+         view = WKWebView(frame: .zero, configuration: config)
+         super.init()
++        self.account = account
+         view.navigationDelegate = self
+         view.uiDelegate = self
+         view.allowsBackForwardNavigationGestures = true
+@@ -32,11 +35,71 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate,
+             Task { @MainActor in
+                 guard let self else { return }
+                 self.currentPath = self.view.url?.path ?? ""
++                if self.view.url?.host == "wrxs.cc", self.currentPath == "/auth" {
++                    await self.account?.signOut()
++                }
+                 self.canGoBack = self.view.canGoBack
+             }
+         }
+     }
+ 
++    private static let navigationCSS = "if(location.hostname==='wrxs.cc'){let s=document.createElement('style');s.textContent='nav.fixed.bottom-0{display:none!important}';document.head.appendChild(s);}"
++    private var workspaceID: String?
++    private static func sessionScript(account: AccountSession, workspaceID: String?) -> String {
++        let workspaceSeed: String
++        if let workspaceID {
++            let values = ["wrxs:\(account.userID):active-workspace", workspaceID]
++            let literal = String(data: try! JSONSerialization.data(withJSONObject: values), encoding: .utf8)!
++            workspaceSeed = "{ const values = \(literal); localStorage.setItem(values[0], values[1]); }"
++        } else { workspaceSeed = "" }
++        let sessionLiteral = String(data: try! JSONSerialization.data(withJSONObject: [account.session ?? "" ]), encoding: .utf8)!
++        return """
++        if (location.origin === 'https://wrxs.cc') {
++            \(workspaceSeed)
++            const key = '\(ServiceConfiguration.storageKey)';
++            const originalSet = Storage.prototype.setItem;
++            const originalRemove = Storage.prototype.removeItem;
++            const report = value => window.webkit.messageHandlers.wrxsAccount.postMessage(value);
++            if (!localStorage.getItem(key)) originalSet.call(localStorage, key, (\(sessionLiteral))[0]);
++            Storage.prototype.setItem = function(k, v) {
++                originalSet.call(this, k, v);
++                if (this === localStorage && k === key) report(v);
++            };
++            Storage.prototype.removeItem = function(k) {
++                originalRemove.call(this, k);
++                if (this === localStorage && k === key) report('signed-out');
++            };
++            addEventListener('storage', event => {
++                if (event.key === key) report(event.newValue || 'signed-out');
++            });
++        }
++        """
++    }
++
++    func updateContext(account: AccountSession, workspaceID: String?) {
++        let changedWorkspace = self.workspaceID != workspaceID
++        self.workspaceID = workspaceID
++        let controller = view.configuration.userContentController
++        controller.removeAllUserScripts()
++        controller.addUserScript(WKUserScript(source: Self.sessionScript(account: account, workspaceID: workspaceID), injectionTime: .atDocumentStart, forMainFrameOnly: true))
++        controller.addUserScript(WKUserScript(source: Self.navigationCSS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
++        guard view.url?.host == "wrxs.cc", let session = account.session else { return }
++        let literal = String(data: try! JSONSerialization.data(withJSONObject: [ServiceConfiguration.storageKey, session]), encoding: .utf8)!
++        let update = """
++        if(location.origin === 'https://wrxs.cc') {
++            const [key, value] = \(literal);
++            const oldValue = localStorage.getItem(key);
++            if (oldValue !== value) {
++                localStorage.setItem(key, value);
++                dispatchEvent(new StorageEvent('storage', {key, oldValue, newValue: value, storageArea: localStorage}));
++            }
++        }
++        """
++        view.evaluateJavaScript(update) { [weak self] _, _ in
++            if changedWorkspace { self?.view.reload() }
++        }
++    }
++
+     func open(_ path: String) {
+         requestedPath = path
+         guard let url = URL(string: "https://wrxs.cc" + path), view.url != url else { return }
+@@ -60,13 +123,20 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate,
+ 
+     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+         guard let url = navigationAction.request.url else { return .cancel }
++        if navigationAction.targetFrame?.isMainFrame == true,
++           url.host == "wrxs.cc", url.path == "/auth" {
++            // Expired sessions return to SwiftUI, never the web login card.
++            loading = false
++            Task { await account?.signOut() }
++            return .cancel
++        }
+         if navigationAction.shouldPerformDownload { return .download }
+         if ["tel", "sms", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+             if navigationAction.navigationType == .linkActivated { await UIApplication.shared.open(url) }
+             return .cancel
+         }
+         guard ["https", "about", "blob"].contains(url.scheme ?? "") else { return .cancel }
+-        // Keep WRXS login and redirects in one persistent cookie store. External user links open in Safari.
++        // Transitional workspace surfaces share their isolated data store. External links open in Safari.
+         if navigationAction.navigationType == .linkActivated, url.scheme == "https", url.host != "wrxs.cc" {
+             await UIApplication.shared.open(url)
+             return .cancel
+@@ -105,3 +175,19 @@ struct WorkspaceWebView: UIViewRepresentable {
+     func makeUIView(context: Context) -> WKWebView { browser.view }
+     func updateUIView(_ uiView: WKWebView, context: Context) {}
+ }
++
++// Weak reference avoids a WebKit/controller ownership cycle.
++@MainActor
++private final class WebAccountBridge: NSObject, WKScriptMessageHandler {
++    private weak var account: AccountSession?
++    private let userID: String
++    init(account: AccountSession) { self.account = account; self.userID = account.userID }
++    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
++        guard account?.userID == userID, message.frameInfo.isMainFrame,
++              message.frameInfo.securityOrigin.protocol == "https",
++              message.frameInfo.securityOrigin.host == "wrxs.cc",
++              let value = message.body as? String else { return }
++        if value == "signed-out" { Task { await account?.signOut() } }
++        else { account?.receiveWebSession(value) }
++    }
++}
+diff --git a/src/pages/Shopping.tsx b/src/pages/Shopping.tsx
+index 917f695..6c749be 100644
+--- a/src/pages/Shopping.tsx
++++ b/src/pages/Shopping.tsx
+@@ -158,37 +158,52 @@ export default function Shopping() {
+   }
+ 
+   async function toggleItem(listId: string, item: ShoppingItem) {
+-    if (!user) return;
++    if (!user || !activeWorkspaceId) return;
+ 
+     try {
+-      const { error } = await supabase
++      const checked = !item.is_checked;
++      const { data, error } = await supabase
+         .from('shopping_items')
+-        .delete()
+-        .eq('id', item.id);
++        .update({
++          is_checked: checked,
++          checked_by: checked ? user.id : null,
++          checked_at: checked ? new Date().toISOString() : null,
++        })
++        .eq('workspace_id', activeWorkspaceId)
++        .eq('list_id', listId)
++        .eq('id', item.id)
++        .eq('is_checked', item.is_checked)
++        .select()
++        .single();
+ 
+       if (error) throw error;
+ 
+-      setLists(lists.map(list =>
++      setLists(current => current.map(list =>
+         list.id === listId
+-          ? { ...list, items: list.items.filter(i => i.id !== item.id) }
++          ? { ...list, items: list.items.map(existing => existing.id === item.id ? data : existing) }
+           : list
+       ));
+     } catch (error) {
+-      console.error('Error removing item:', error);
+-      showToast('Failed to remove item', 'error');
++      console.error('Error updating item:', error);
++      showToast('Unable to update item. Refresh the list before trying again.', 'error');
+     }
+   }
+ 
+   async function deleteItem(listId: string, itemId: string) {
++    if (!activeWorkspaceId || !window.confirm('Delete this item? Check it off instead to keep it for later.')) return;
+     try {
+       const { error } = await supabase
+         .from('shopping_items')
+         .delete()
+-        .eq('id', itemId);
++        .eq('workspace_id', activeWorkspaceId)
++        .eq('list_id', listId)
++        .eq('id', itemId)
++        .select('id')
++        .single();
+ 
+       if (error) throw error;
+ 
+-      setLists(lists.map(list =>
++      setLists(current => current.map(list =>
+         list.id === listId
+           ? { ...list, items: list.items.filter(i => i.id !== itemId) }
+           : list
+@@ -242,9 +257,10 @@ export default function Shopping() {
+     );
+   }
+ 
+-  const canAddItems = permissions?.can_add_shopping || permissions?.can_write_shopping;
+-  const canCheckItems = permissions?.can_check_shopping || permissions?.can_write_shopping;
+-  const canWriteLists = permissions?.can_write_shopping;
++  const isShoppingAdmin = permissions?.role === 'owner' || permissions?.role === 'admin';
++  const canAddItems = isShoppingAdmin || permissions?.can_add_shopping || permissions?.can_write_shopping;
++  const canCheckItems = isShoppingAdmin || permissions?.can_check_shopping || permissions?.can_write_shopping;
++  const canWriteLists = isShoppingAdmin || permissions?.can_write_shopping;
+ 
+   return (
+     <div className="max-w-4xl mx-auto">
+@@ -324,7 +340,7 @@ export default function Shopping() {
+               </div>
+ 
+               <div className="space-y-2 mb-3">
+-                {list.items.map((item) => (
++                {[...list.items].sort((a, b) => Number(a.is_checked) - Number(b.is_checked) || a.created_at.localeCompare(b.created_at)).map((item) => (
+                   <div
+                     key={item.id}
+                     className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 transition-colors group"
+@@ -332,12 +348,18 @@ export default function Shopping() {
+                     {canCheckItems ? (
+                       <button
+                         onClick={() => toggleItem(list.id, item)}
++                        aria-label={item.is_checked ? `Move ${item.name} back to buy` : `Mark ${item.name} bought`}
++                        aria-pressed={item.is_checked}
+                         className="flex-shrink-0 w-5 h-5 rounded border-2 border-gray-300 hover:border-green-500 flex items-center justify-center transition-colors"
+-                      />
++                      >
++                        {item.is_checked && <Check size={16} className="text-green-600" />}
++                      </button>
+                     ) : (
+-                      <div className="flex-shrink-0 w-5 h-5 rounded border-2 border-gray-300 flex items-center justify-center" />
++                      <div className="flex-shrink-0 w-5 h-5 rounded border-2 border-gray-300 flex items-center justify-center" aria-label={item.is_checked ? 'Bought' : 'To buy'}>
++                        {item.is_checked && <Check size={16} className="text-green-600" />}
++                      </div>
+                     )}
+-                    <span className="flex-1 text-gray-900">
++                    <span className={`flex-1 ${item.is_checked ? 'text-gray-500 line-through' : 'text-gray-900'}`}>
+                       {item.name}
+                     </span>
+                     {canWriteLists && (
