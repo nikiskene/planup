@@ -37,7 +37,7 @@ struct CampaignDay: Decodable {
 }
 struct CampaignTiming: Decodable { let weekday: Int; let hour: Int; let sent: Int; let replied: Int }
 struct CampaignLink: Decodable { let target: String; let recipients: Int; let clicks: Int; let automated: Int }
-struct CampaignFeedback: Decodable, Identifiable {
+struct CampaignFeedback: Decodable, Identifiable, Equatable {
     let id: String
     let campaign_id: String
     let kind: String

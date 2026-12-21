@@ -72,6 +72,25 @@ final class NativeResultsStore: ObservableObject {
         // Clear displayed metrics until the next snapshot arrives; never show pre-save totals as current.
         if workspaceID == workspace { snapshot = nil }
     }
+    func reviewIntent(workspace: String, feedback: CampaignFeedback, intent: String) async throws {
+        guard !writing, !loading, workspaceID == workspace, NativeReplyIntent(rawValue: intent) != nil,
+              snapshot?.feedback.contains(where: { $0 == feedback }) == true else {
+            throw WorkspaceFailure(message: "Results changed. Close this review and refresh before trying again.")
+        }
+        writing = true; defer { writing = false }
+        let data = try await request(workspace: workspace, body: ["action": "analytics", "campaign_id": feedback.campaign_id, "since": NSNull()])
+        let current = try JSONDecoder().decode(CampaignSnapshot.self, from: data)
+        guard workspaceID == workspace, let latest = current.feedback.first(where: { $0.id == feedback.id }), latest == feedback else {
+            throw WorkspaceFailure(message: "Reply evidence changed or is outside the preview window. Close this review and refresh the campaign before confirming.")
+        }
+        do {
+            _ = try await request(workspace: workspace, body: ["action": "review_intent", "id": feedback.campaign_id, "feedback_id": feedback.id, "intent": intent])
+        } catch {
+            snapshot = nil
+            throw WorkspaceFailure(message: "The review could not be confirmed. It may already have saved or triggered routing. Close this sheet and refresh before reviewing again.")
+        }
+        if workspaceID == workspace { snapshot = nil }
+    }
     private func request(workspace: String, body: [String: Any]) async throws -> Data {
         var payload = body; payload["workspace_id"] = workspace
         return try await account.workspaceRequest("wrxs-campaigns", method: "POST", body: JSONSerialization.data(withJSONObject: payload), servicePath: "functions/v1/")

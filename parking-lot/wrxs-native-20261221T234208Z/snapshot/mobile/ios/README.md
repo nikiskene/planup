@@ -371,3 +371,24 @@ user's bearer token and existing database access rules. No backend migration is 
   only the local campaign draft until Save; no contacts/tags/campaigns were mutated during work.
 - No backend or web deployment. No builds, tests, simulator sessions or runtime validation were
   performed, as requested. XcodeGen only registered source files.
+
+## Native Reply-intent Review
+
+- Results → Replies & outcomes now opens a native intent-review sheet for attributed feedback.
+  Search loaded excerpts or show only unreviewed records. Excerpts, event kind, attribution,
+  timestamp and suggested/previously reviewed classification remain visible.
+- The eight supported server labels are available. Confirming requires acknowledgement that
+  the original reply was checked plus an explicit confirmation of possible pipeline effects.
+  Intent classification is separate from recorded outcomes and does not itself unsubscribe or
+  suppress an address. No original email is opened or sent automatically.
+- Confirmation re-fetches campaign analytics, compares the feedback evidence, then calls the
+  existing review_intent action. Pipeline transitions remain server-controlled. Reclassification
+  does not undo an already completed stage move; the interface explains that behaviour.
+- The existing API has no atomic expected-feedback-version argument. Preflight detects observed
+  changes but is not a transactional concurrency guarantee. A record outside the current limited
+  analytics window must be refreshed before review; this screen does not claim complete history.
+- Uncertain mutations are not automatically retried. The review sheet requires closing and
+  refreshing after an error; old analytics are cleared after a save or uncertain write response.
+- No feedback was changed or campaign actions triggered during implementation. No backend
+  changes or deployment. No builds, tests, simulator sessions or runtime validation were performed.
+  XcodeGen only registered source files.

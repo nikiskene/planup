@@ -79,7 +79,10 @@ struct NativeCampaignFeedback: View {
     let selected: Bool
     var openContact: (String) -> Void
     var editOutcome: (CampaignOutcome) -> Void
+    var reviewIntent: (CampaignFeedback) -> Void
     @State private var search = ""
+    @State private var replyQuery = ""
+    @State private var unreviewedOnly = false
     var body: some View {
         Section("Reply intent") {
             Text("Rule-based intent suggestions need human review. They do not establish interest or conversion.").font(.caption).foregroundStyle(.secondary)
@@ -89,10 +92,13 @@ struct NativeCampaignFeedback: View {
             if data.intent_totals.isEmpty { Text("No reply intent data yet.").foregroundStyle(.secondary) }
         }
         Section("Reply evidence") {
-            Text("Newest \(data.feedback.count) of \(data.feedback_total) attributed records. Previews may be incomplete. Intent review remains available in web analytics.").font(.caption).foregroundStyle(.secondary)
-            ForEach(data.feedback) { reply in
+            Toggle("Unreviewed only", isOn: $unreviewedOnly)
+            TextField("Search loaded reply excerpts", text: $replyQuery)
+            Text("Newest \(data.feedback.count) of \(data.feedback_total) attributed records. Previews may be incomplete. Open a record to review its suggested intent against the original reply.").font(.caption).foregroundStyle(.secondary)
+            ForEach(data.feedback.filter { (!unreviewedOnly || !$0.reviewed) && (replyQuery.isEmpty || $0.excerpt.localizedCaseInsensitiveContains(replyQuery) || $0.intent.localizedCaseInsensitiveContains(replyQuery)) }) { reply in
                 DisclosureGroup {
                     Text(reply.excerpt.isEmpty ? "No preview available." : reply.excerpt).font(.subheadline).textSelection(.enabled)
+                    Button(reply.reviewed ? "Review classification again" : "Review reply intent", systemImage: "checkmark.bubble") { reviewIntent(reply) }
                     Text("\(CampaignNumbers.human(reply.attribution)) · \(reply.reviewed ? "Human reviewed" : "Rule-based suggestion")").font(.caption).foregroundStyle(.secondary)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {

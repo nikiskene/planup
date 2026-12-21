@@ -11,6 +11,7 @@ struct NativeResultsView: View {
     @State private var exportDocument = CampaignCSVDocument(text: "")
     @State private var exportError: String?
     @State private var outcome: CampaignOutcome?
+    @State private var replyReview: CampaignFeedback?
     @Environment(\.scenePhase) private var scenePhase
     private var allowed: Bool { workspace.membership?.writable == true }
     private var scope: String { "\(workspace.activeID ?? ""):\(results.campaignID):\(results.period):\(allowed)" }
@@ -51,7 +52,7 @@ struct NativeResultsView: View {
                         else {
                             switch section {
                             case "comparisons": NativeCampaignComparisons(data: data)
-                            case "feedback": NativeCampaignFeedback(data: data, selected: !results.campaignID.isEmpty, openContact: openContact) { outcome = $0 }
+                            case "feedback": NativeCampaignFeedback(data: data, selected: !results.campaignID.isEmpty, openContact: openContact, editOutcome: { outcome = $0 }, reviewIntent: { replyReview = $0 })
                             case "learning": NativeCampaignLearning(data: data)
                             default: NativeCampaignOverview(data: data, totals: results.totals) { results.campaignID = $0 }
                             }
@@ -80,7 +81,15 @@ struct NativeResultsView: View {
                         NativeOutcomeEditor(results: results, workspace: id, campaign: results.campaignID, recipient: recipient)
                     }
                 }
-                .onChange(of: workspace.activeID) { _, _ in outcome = nil }
+                .sheet(item: $replyReview, onDismiss: { Task { if allowed && !results.writing { await results.load(workspace: workspace.activeID) } } }) { feedback in
+                    if let id = workspace.activeID {
+                        NativeReplyIntentReview(feedback: feedback, campaignName: results.snapshot?.campaigns.first { $0.id == feedback.campaign_id }?.name ?? "Campaign") { intent in
+                            guard allowed, workspace.activeID == id else { throw WorkspaceFailure(message: "Workspace access changed. Reopen this reply from the current workspace.") }
+                            try await results.reviewIntent(workspace: id, feedback: feedback, intent: intent)
+                        }
+                    }
+                }
+                .onChange(of: workspace.activeID) { _, _ in outcome = nil; replyReview = nil }
         }
     }
 }

@@ -1,5 +1,5 @@
 diff --git a/mobile/ios/README.md b/mobile/ios/README.md
-index e88af95..c09be9c 100644
+index e88af95..956dd68 100644
 --- a/mobile/ios/README.md
 +++ b/mobile/ios/README.md
 @@ -5,9 +5,10 @@ The generated project is committed; XcodeGen is only needed after changing `proj
@@ -16,7 +16,7 @@ index e88af95..c09be9c 100644
  - Native room recording, input meter, pause/resume, background recording, interruption handling,
    audio import, playback and seeking.
  - Local multilingual transcription (English/German included) and offline speaker diarization.
-@@ -118,3 +119,255 @@ Review the privacy policy to cover the local recorder and user-directed exports
+@@ -118,3 +119,276 @@ Review the privacy policy to cover the local recorder and user-directed exports
  FluidAudio is pinned to commit `e2097ea7cca9e1457c927d16e3aea97053f0e3b0`.
  Its license and bundled third-party notices are included under `WRXS/Licenses`.
  Model terms remain available from the upstream repositories referenced by FluidAudio.
@@ -272,11 +272,32 @@ index e88af95..c09be9c 100644
 +  only the local campaign draft until Save; no contacts/tags/campaigns were mutated during work.
 +- No backend or web deployment. No builds, tests, simulator sessions or runtime validation were
 +  performed, as requested. XcodeGen only registered source files.
++
++## Native Reply-intent Review
++
++- Results → Replies & outcomes now opens a native intent-review sheet for attributed feedback.
++  Search loaded excerpts or show only unreviewed records. Excerpts, event kind, attribution,
++  timestamp and suggested/previously reviewed classification remain visible.
++- The eight supported server labels are available. Confirming requires acknowledgement that
++  the original reply was checked plus an explicit confirmation of possible pipeline effects.
++  Intent classification is separate from recorded outcomes and does not itself unsubscribe or
++  suppress an address. No original email is opened or sent automatically.
++- Confirmation re-fetches campaign analytics, compares the feedback evidence, then calls the
++  existing review_intent action. Pipeline transitions remain server-controlled. Reclassification
++  does not undo an already completed stage move; the interface explains that behaviour.
++- The existing API has no atomic expected-feedback-version argument. Preflight detects observed
++  changes but is not a transactional concurrency guarantee. A record outside the current limited
++  analytics window must be refreshed before review; this screen does not claim complete history.
++- Uncertain mutations are not automatically retried. The review sheet requires closing and
++  refreshing after an error; old analytics are cleared after a save or uncertain write response.
++- No feedback was changed or campaign actions triggered during implementation. No backend
++  changes or deployment. No builds, tests, simulator sessions or runtime validation were performed.
++  XcodeGen only registered source files.
 diff --git a/mobile/ios/WRXS.xcodeproj/project.pbxproj b/mobile/ios/WRXS.xcodeproj/project.pbxproj
-index bddb801..edd22c9 100644
+index bddb801..66fbc53 100644
 --- a/mobile/ios/WRXS.xcodeproj/project.pbxproj
 +++ b/mobile/ios/WRXS.xcodeproj/project.pbxproj
-@@ -7,33 +7,59 @@
+@@ -7,33 +7,60 @@
  	objects = {
  
  /* Begin PBXBuildFile section */
@@ -313,6 +334,7 @@ index bddb801..edd22c9 100644
 +		9D0CFAFCD6B0CB877436F5E5 /* NativeRichMessageEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D24F8C9A23AEE40D67856A4 /* NativeRichMessageEditor.swift */; };
 +		9D74CEA3B6AC44A2A2B48E32 /* NativeResultsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB6106E47F9F3528844F1A7 /* NativeResultsStore.swift */; };
  		A07C5BBF12C9844FC89D48B8 /* MeetingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 982002D207A53F3D9E1DF143 /* MeetingStore.swift */; };
++		A180379687A706D9C3E83D80 /* NativeReplyIntentReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA39E2954F06F0C6E06F9F15 /* NativeReplyIntentReview.swift */; };
 +		A645D430C664D5C42F463B13 /* AccountSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44AB96F33088A786093E244B /* AccountSession.swift */; };
 +		AC1D526D633F68FC73AC614D /* ServiceConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7455B9556B6FFCD563F1BA25 /* ServiceConfiguration.swift */; };
  		B61DAADF2FB86F2F88CCBD5C /* JapaneseG2P-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 00FECAB3A3745D960CC0F84E /* JapaneseG2P-LICENSE.md */; };
@@ -336,7 +358,7 @@ index bddb801..edd22c9 100644
  		F9A66B90F4B1E785386B01D8 /* DebugFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */; };
  /* End PBXBuildFile section */
  
-@@ -56,39 +82,65 @@
+@@ -56,39 +83,66 @@
  
  /* Begin PBXFileReference section */
  		00FECAB3A3745D960CC0F84E /* JapaneseG2P-LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "JapaneseG2P-LICENSE.md"; sourceTree = "<group>"; };
@@ -381,6 +403,7 @@ index bddb801..edd22c9 100644
  		A1F6B96D4DC1942F4208F8F1 /* fastcluster.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = fastcluster.txt; sourceTree = "<group>"; };
 +		A35A653BDDFA1E4C97251DAA /* NativeSettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettingsViews.swift; sourceTree = "<group>"; };
  		A55CC58C86459C40A4CCAC18 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
++		BA39E2954F06F0C6E06F9F15 /* NativeReplyIntentReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeReplyIntentReview.swift; sourceTree = "<group>"; };
  		BDC87F01F8FDE09696254A2F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
  		C4BE2FF2DB19DA5CEE5C2A7E /* PairedWorkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedWorkTests.swift; sourceTree = "<group>"; };
  		C68DF87746DD5EFC0A91DED9 /* MeetingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTests.swift; sourceTree = "<group>"; };
@@ -402,7 +425,7 @@ index bddb801..edd22c9 100644
  		F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugFixtures.swift; sourceTree = "<group>"; };
  /* End PBXFileReference section */
  
-@@ -189,7 +241,9 @@
+@@ -189,7 +243,9 @@
  		FDBF61BE6BA04EFE77B3E636 /* WRXS */ = {
  			isa = PBXGroup;
  			children = (
@@ -412,7 +435,7 @@ index bddb801..edd22c9 100644
  				F9F824136A3BAD6934AE0808 /* DebugFixtures.swift */,
  				49A12F4F97221A51E3668DBA /* Info.plist */,
  				964E7DF83FA02BA2AAA7AD97 /* LocalMeetingSummary.swift */,
-@@ -199,10 +253,34 @@
+@@ -199,10 +255,35 @@
  				0F91D063BC5723893803376C /* MeetingOutcomesView.swift */,
  				982002D207A53F3D9E1DF143 /* MeetingStore.swift */,
  				ED09854E394380A11BDE7559 /* MeetingsView.swift */,
@@ -427,6 +450,7 @@ index bddb801..edd22c9 100644
 +				019552B6C592BDE5BB9C35FF /* NativePeopleModels.swift */,
 +				874246051C5F8FA79A4DE00D /* NativePeopleViews.swift */,
 +				D36A578BB2542BAFAE311585 /* NativePersonEditor.swift */,
++				BA39E2954F06F0C6E06F9F15 /* NativeReplyIntentReview.swift */,
 +				5CB6106E47F9F3528844F1A7 /* NativeResultsStore.swift */,
 +				F007D9690AE4C40F2B5A5D4C /* NativeResultsView.swift */,
 +				4D24F8C9A23AEE40D67856A4 /* NativeRichMessageEditor.swift */,
@@ -447,7 +471,7 @@ index bddb801..edd22c9 100644
  				CB58EE8FD0F29577C0CF0D35 /* WRXSApp.swift */,
  				9C4F373EFF10714C13B9AA04 /* Licenses */,
  			);
-@@ -351,6 +429,8 @@
+@@ -351,6 +432,8 @@
  			isa = PBXSourcesBuildPhase;
  			buildActionMask = 2147483647;
  			files = (
@@ -456,7 +480,7 @@ index bddb801..edd22c9 100644
  				F9A66B90F4B1E785386B01D8 /* DebugFixtures.swift in Sources */,
  				8D9104F93EB6D82206FE6C51 /* LocalMeetingSummary.swift in Sources */,
  				08D9470FE0C84F67AAB64278 /* Meeting.swift in Sources */,
-@@ -359,10 +439,34 @@
+@@ -359,10 +442,35 @@
  				4E6BE0F1F26E1B415E0DA19B /* MeetingOutcomesView.swift in Sources */,
  				A07C5BBF12C9844FC89D48B8 /* MeetingStore.swift in Sources */,
  				6AFA8945A302072F3B5769B0 /* MeetingsView.swift in Sources */,
@@ -471,6 +495,7 @@ index bddb801..edd22c9 100644
 +				0176BEA29EBB093B9D42ECAC /* NativePeopleModels.swift in Sources */,
 +				CBA125FCB06FBB4843AD674A /* NativePeopleViews.swift in Sources */,
 +				4D41E711C213FDAE924DBBDC /* NativePersonEditor.swift in Sources */,
++				A180379687A706D9C3E83D80 /* NativeReplyIntentReview.swift in Sources */,
 +				9D74CEA3B6AC44A2A2B48E32 /* NativeResultsStore.swift in Sources */,
 +				4EC687921B37068E62288B92 /* NativeResultsView.swift in Sources */,
 +				9D0CFAFCD6B0CB877436F5E5 /* NativeRichMessageEditor.swift in Sources */,
