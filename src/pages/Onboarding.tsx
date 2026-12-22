@@ -1,88 +1,29 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspace } from '../contexts/WorkspaceContext';
-import { useToast } from '../contexts/ToastContext';
+import PublicShell, { publicButton, publicInput } from '../components/brand/PublicShell';
 
 export default function Onboarding() {
-  const [workspaceName, setWorkspaceName] = useState('My Workspace');
-  const [loading, setLoading] = useState(false);
-
+  const [name, setName] = useState('My workspace');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const { createWorkspace, setActiveWorkspaceId } = useWorkspace();
-  const { showToast } = useToast();
   const navigate = useNavigate();
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (loading) return;
-
-    setLoading(true);
-
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    setBusy(true); setError('');
     try {
-      const workspaceId = await createWorkspace(workspaceName);
-
-      if (!workspaceId) {
-        showToast('Failed to create workspace (no id returned)', 'error');
-        return;
-      }
-
-      // Persist FIRST so any route guards can read it immediately
-
-      // Update context/state
-      setActiveWorkspaceId(workspaceId);
-
-      showToast('Workspace created successfully!', 'success');
-
-      // Give React state a tick to propagate before routing guards run
-      setTimeout(() => {
-        navigate('/inbox', { replace: true });
-      }, 0);
-    } catch (error: any) {
-      showToast(error?.message || 'An error occurred', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 mb-2">
-            Create Your Workspace
-          </h1>
-          <p className="text-gray-600 mb-6">
-            Let's get started by setting up your first workspace.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="workspaceName"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Workspace Name
-              </label>
-              <input
-                id="workspaceName"
-                type="text"
-                required
-                value={workspaceName}
-                onChange={(e) => setWorkspaceName(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="My Workspace"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 px-4 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {loading ? 'Creating...' : 'Create Workspace'}
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
+      const id = await createWorkspace(name.trim());
+      if (!id) throw new Error('Your workspace could not be created. Please try again.');
+      setActiveWorkspaceId(id);
+      setTimeout(() => navigate('/app', { replace: true }), 0);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to create your workspace.'); }
+    finally { setBusy(false); }
+  }
+  return <PublicShell eyebrow="Your space to get things moving" title="Start with a workspace." description="Keep work and personal life in separate spaces, or bring your team together around the same tasks, notes and relationships.">
+    <h2 className="text-2xl font-semibold">Create your workspace</h2><p className="mt-3 text-sm leading-6 text-white/70">Choose a name you recognise. You can rename it and add collaborators later in Settings.</p>
+    <form onSubmit={submit} className="mt-6 space-y-5"><label htmlFor="workspace-name" className="block text-sm font-medium">Workspace name<input id="workspace-name" required maxLength={100} disabled={busy} value={name} onChange={event => setName(event.target.value)} className={publicInput} autoComplete="organization" /></label>{error && <p role="alert" className="text-sm text-red-200">{error}</p>}<button disabled={busy || !name.trim()} className={publicButton}>{busy ? 'Creating workspace…' : 'Create workspace'}</button></form>
+    <p className="mt-5 text-xs leading-5 text-white/60">One subscription covers one workspace: US $4/month or $40/year. Choose your plan in Settings.</p>
+  </PublicShell>;
 }

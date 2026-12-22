@@ -1,134 +1,34 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { ChevronRight, Plus } from 'lucide-react';
 import { useWorkspace } from '../contexts/WorkspaceContext';
-import { useToast } from '../contexts/ToastContext';
-import { Plus, ChevronRight } from 'lucide-react';
+import PublicShell, { publicButton, publicInput } from '../components/brand/PublicShell';
 
 export default function WorkspaceSwitcher() {
   const { workspaces, activeWorkspaceId, setActiveWorkspaceId, createWorkspace, loading, error, refreshWorkspaces } = useWorkspace();
-  const { showToast } = useToast();
-  const navigate = useNavigate();
-
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const [newWorkspaceName, setNewWorkspaceName] = useState('');
   const [creating, setCreating] = useState(false);
-
-  const handleSelectWorkspace = (workspaceId: string) => {
-    setActiveWorkspaceId(workspaceId);
-    showToast('Workspace switched', 'success');
-    navigate('/inbox');
-  };
-
-  const handleCreateWorkspace = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (creating) return;
-
-    setCreating(true);
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState('');
+  const [failure, setFailure] = useState('');
+  const navigate = useNavigate();
+  function select(id: string) { setActiveWorkspaceId(id); navigate('/app', { replace: true }); }
+  async function create(event: React.FormEvent) {
+    event.preventDefault(); if (creating || !name.trim()) return;
+    setCreating(true); setFailure('');
     try {
-      const workspaceId = await createWorkspace(newWorkspaceName);
-      if (workspaceId) {
-        setActiveWorkspaceId(workspaceId);
-        showToast('Workspace created successfully!', 'success');
-        navigate('/inbox');
-      } else {
-        showToast('Failed to create workspace', 'error');
-      }
-    } catch (error: any) {
-      showToast(error?.message || 'An error occurred', 'error');
-    } finally {
-      setCreating(false);
-      setShowCreateForm(false);
-      setNewWorkspaceName('');
-    }
-  };
-
-  // Critical: do not redirect while workspaces are still loading
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-600">Loading workspace…</div>
-      </div>
-    );
+      const id = await createWorkspace(name.trim());
+      if (!id) throw new Error('Unable to create your workspace. Please try again.');
+      select(id);
+    } catch (cause) { setFailure(cause instanceof Error ? cause.message : 'Unable to create your workspace.'); }
+    finally { setCreating(false); }
   }
-
-  if (error && workspaces.length === 0) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6"><p role="alert">{error}</p><button onClick={() => refreshWorkspaces()} className="text-blue-700">Try again</button></div>;
-
-  // After loading: no workspaces means onboarding
-  if (workspaces.length === 0) {
-    return <Navigate to="/onboarding" replace />;
-  }
-
-  return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-          <div className="p-6 border-b border-gray-200">
-            <h1 className="text-xl font-semibold text-gray-900">Select Workspace</h1>
-          </div>
-
-          <div className="divide-y divide-gray-200">
-            {workspaces.map((workspace) => (
-              <button
-                key={workspace.id}
-                onClick={() => handleSelectWorkspace(workspace.id)}
-                className="w-full px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors text-left"
-              >
-                <div className="flex-1">
-                  <h3 className="font-medium text-gray-900">{workspace.name}</h3>
-                  {workspace.id === activeWorkspaceId && (
-                    <p className="text-sm text-blue-600 mt-0.5">Active</p>
-                  )}
-                </div>
-                <ChevronRight size={20} className="text-gray-400" />
-              </button>
-            ))}
-          </div>
-
-          {showCreateForm ? (
-            <form onSubmit={handleCreateWorkspace} className="p-6 border-t border-gray-200">
-              <input
-                type="text"
-                required
-                value={newWorkspaceName}
-                onChange={(e) => setNewWorkspaceName(e.target.value)}
-                placeholder="Workspace name"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent mb-3"
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="flex-1 py-2 px-4 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  {creating ? 'Creating...' : 'Create'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCreateForm(false);
-                    setNewWorkspaceName('');
-                  }}
-                  className="py-2 px-4 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors"
-                  disabled={creating}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="p-6 border-t border-gray-200">
-              <button
-                onClick={() => setShowCreateForm(true)}
-                className="w-full py-2.5 px-4 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
-              >
-                <Plus size={20} />
-                Create New Workspace
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  if (!loading && !error && !workspaces.length) return <Navigate to="/onboarding" replace />;
+  return <PublicShell title="Pick up where you left off." description="Each workspace keeps its own tasks, notes, relationships, collaborators and subscription.">
+    <h2 className="text-2xl font-semibold">Your workspaces</h2>
+    {loading ? <p role="status" className="mt-6 text-white/70">Loading your workspaces…</p> : <>
+      {error && <div role="alert" className="mt-5 text-sm text-red-200"><p>{error}</p><button onClick={() => refreshWorkspaces()} className="mt-3 underline">Try again</button></div>}
+      <div className="mt-5 divide-y divide-white/15">{workspaces.map(workspace => <button key={workspace.id} disabled={creating} onClick={() => select(workspace.id)} className="flex w-full items-center justify-between gap-4 rounded-lg px-2 py-4 text-left hover:bg-white/10"><span><span className="block font-medium">{workspace.name}</span>{workspace.id === activeWorkspaceId && <span className="mt-1 block text-xs text-blue-200">Current workspace</span>}</span><ChevronRight size={18} /></button>)}</div>
+      {showForm ? <form onSubmit={create} className="mt-6 space-y-4"><label htmlFor="new-workspace" className="block text-sm">Workspace name<input id="new-workspace" autoFocus required maxLength={100} value={name} onChange={event => setName(event.target.value)} disabled={creating} className={publicInput} /></label>{failure && <p role="alert" className="text-sm text-red-200">{failure}</p>}<button disabled={creating || !name.trim()} className={publicButton}>{creating ? 'Creating…' : 'Create workspace'}</button><button type="button" disabled={creating} onClick={() => setShowForm(false)} className="text-sm text-blue-200">Cancel</button></form> : <button onClick={() => setShowForm(true)} className="mt-6 inline-flex items-center gap-2 text-sm text-blue-200"><Plus size={18} /> Create another workspace</button>}
+    </>}
+  </PublicShell>;
 }

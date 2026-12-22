@@ -12,8 +12,9 @@ export function BrandLogo({ className = 'h-9 w-32' }: { className?: string }) {
 }
 
 /** Decorative images stay on their supplied public URLs; no private assets are cached. */
+let lastBackground = 0;
 export function BrandBackground() {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(lastBackground);
   useEffect(() => {
     if (backgroundImages.length < 2) return;
     backgroundImages.forEach((url) => { const image = new Image(); image.src = url; });
@@ -21,7 +22,7 @@ export function BrandBackground() {
     let timer: ReturnType<typeof setInterval> | undefined;
     const schedule = () => {
       if (timer) clearInterval(timer);
-      if (!reducedMotion.matches) timer = setInterval(() => setIndex(value => (value + 1) % backgroundImages.length), 7000);
+      if (!reducedMotion.matches) timer = setInterval(() => setIndex(value => { lastBackground = (value + 1) % backgroundImages.length; return lastBackground; }), 7000);
     };
     schedule();
     reducedMotion.addEventListener('change', schedule);
