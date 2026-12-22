@@ -158,37 +158,52 @@ export default function Shopping() {
   }
 
   async function toggleItem(listId: string, item: ShoppingItem) {
-    if (!user) return;
+    if (!user || !activeWorkspaceId) return;
 
     try {
-      const { error } = await supabase
+      const checked = !item.is_checked;
+      const { data, error } = await supabase
         .from('shopping_items')
-        .delete()
-        .eq('id', item.id);
+        .update({
+          is_checked: checked,
+          checked_by: checked ? user.id : null,
+          checked_at: checked ? new Date().toISOString() : null,
+        })
+        .eq('workspace_id', activeWorkspaceId)
+        .eq('list_id', listId)
+        .eq('id', item.id)
+        .eq('is_checked', item.is_checked)
+        .select()
+        .single();
 
       if (error) throw error;
 
-      setLists(lists.map(list =>
+      setLists(current => current.map(list =>
         list.id === listId
-          ? { ...list, items: list.items.filter(i => i.id !== item.id) }
+          ? { ...list, items: list.items.map(existing => existing.id === item.id ? data : existing) }
           : list
       ));
     } catch (error) {
-      console.error('Error removing item:', error);
-      showToast('Failed to remove item', 'error');
+      console.error('Error updating item:', error);
+      showToast('Unable to update item. Refresh the list before trying again.', 'error');
     }
   }
 
   async function deleteItem(listId: string, itemId: string) {
+    if (!activeWorkspaceId || !window.confirm('Delete this item? Check it off instead to keep it for later.')) return;
     try {
       const { error } = await supabase
         .from('shopping_items')
         .delete()
-        .eq('id', itemId);
+        .eq('workspace_id', activeWorkspaceId)
+        .eq('list_id', listId)
+        .eq('id', itemId)
+        .select('id')
+        .single();
 
       if (error) throw error;
 
-      setLists(lists.map(list =>
+      setLists(current => current.map(list =>
         list.id === listId
           ? { ...list, items: list.items.filter(i => i.id !== itemId) }
           : list
@@ -242,9 +257,10 @@ export default function Shopping() {
     );
   }
 
-  const canAddItems = permissions?.can_add_shopping || permissions?.can_write_shopping;
-  const canCheckItems = permissions?.can_check_shopping || permissions?.can_write_shopping;
-  const canWriteLists = permissions?.can_write_shopping;
+  const isShoppingAdmin = permissions?.role === 'owner' || permissions?.role === 'admin';
+  const canAddItems = isShoppingAdmin || permissions?.can_add_shopping || permissions?.can_write_shopping;
+  const canCheckItems = isShoppingAdmin || permissions?.can_check_shopping || permissions?.can_write_shopping;
+  const canWriteLists = isShoppingAdmin || permissions?.can_write_shopping;
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -324,7 +340,7 @@ export default function Shopping() {
               </div>
 
               <div className="space-y-2 mb-3">
-                {list.items.map((item) => (
+                {[...list.items].sort((a, b) => Number(a.is_checked) - Number(b.is_checked) || a.created_at.localeCompare(b.created_at)).map((item) => (
                   <div
                     key={item.id}
                     className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50 transition-colors group"
@@ -332,12 +348,18 @@ export default function Shopping() {
                     {canCheckItems ? (
                       <button
                         onClick={() => toggleItem(list.id, item)}
+                        aria-label={item.is_checked ? `Move ${item.name} back to buy` : `Mark ${item.name} bought`}
+                        aria-pressed={item.is_checked}
                         className="flex-shrink-0 w-5 h-5 rounded border-2 border-gray-300 hover:border-green-500 flex items-center justify-center transition-colors"
-                      />
+                      >
+                        {item.is_checked && <Check size={16} className="text-green-600" />}
+                      </button>
                     ) : (
-                      <div className="flex-shrink-0 w-5 h-5 rounded border-2 border-gray-300 flex items-center justify-center" />
+                      <div className="flex-shrink-0 w-5 h-5 rounded border-2 border-gray-300 flex items-center justify-center" aria-label={item.is_checked ? 'Bought' : 'To buy'}>
+                        {item.is_checked && <Check size={16} className="text-green-600" />}
+                      </div>
                     )}
-                    <span className="flex-1 text-gray-900">
+                    <span className={`flex-1 ${item.is_checked ? 'text-gray-500 line-through' : 'text-gray-900'}`}>
                       {item.name}
                     </span>
                     {canWriteLists && (

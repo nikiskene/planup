@@ -9,5 +9,6 @@ export function configuration(): Config {
     appUrl: Deno.env.get('WRXS_APP_URL') || 'https://wrxs.cc',
     enabled: Deno.env.get('WRXS_BILLING_ENABLED') === 'true',
     live: true,
+    appleEnabled: Deno.env.get('WRXS_APPLE_LEDGER_INSTALLED') === 'true' || Deno.env.get('WRXS_APPLE_ENABLED') === 'true',
   };
 }

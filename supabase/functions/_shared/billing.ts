@@ -1,4 +1,4 @@
-export type Config = { supabaseUrl: string; anonKey: string; serviceKey: string; stripeKey: string; webhookSecret: string; appUrl: string; enabled: boolean; live: boolean };
+export type Config = { supabaseUrl: string; anonKey: string; serviceKey: string; stripeKey: string; webhookSecret: string; appUrl: string; enabled: boolean; live: boolean; appleEnabled?: boolean };
 type Json = Record<string, unknown>;
 type Account = { workspace_id: string; billing_user_id: string; stripe_customer_id: string | null; operation_token: string; checkout_key: string | null; checkout_session_id: string | null; checkout_expires_at: string | null; checkout_interval: string | null };
 type Catalog = { billing_interval: string; amount_cents: number; currency: string; stripe_price_id: string; stripe_product_id: string; checkout_enabled: boolean };
@@ -104,6 +104,10 @@ export function createBilling(config: Config, request = fetch) {
     return user;
   }
   async function checkout(account: Account, interval: string) {
+    if (config.appleEnabled) {
+      const apple = await db<unknown[]>(`wrxs_apple_subscriptions?workspace_id=eq.${account.workspace_id}&environment=eq.Production&revoked_at=is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=original_transaction_id`);
+      if (apple.length) throw new BillingError(409, 'This workspace has an Apple subscription. Manage it through Apple before starting another subscription.');
+    }
     const active = await reconcile(account);
     if (active.length) throw new BillingError(409, 'This workspace already has a subscription. Use Manage subscription.');
     const plan = (await catalog()).find(row => row.billing_interval === interval);

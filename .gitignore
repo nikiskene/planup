@@ -27,3 +27,6 @@ supabase/.temp/
 
 # Generated locally from compression dependencies
 public/compression-engine/
+
+# Local Netlify folder
+.netlify
