@@ -6,6 +6,7 @@ import {
   Lightbulb,
   Home,
   NotebookPen,
+  AudioLines,
   QrCode,
   FileDown,
   Settings,
@@ -27,6 +28,7 @@ export const HOME_NAV_ITEMS: NavItem[] = [
 export const WORK_NAV_ITEMS: NavItem[] = [
   { label: 'Tasks', href: '/tasks', icon: CheckSquare },
   { label: 'Notes', href: '/notes', icon: NotebookPen },
+  { label: 'Meetings', href: '/meetings', icon: AudioLines },
   { label: 'Dues', href: '/dues', icon: HandCoins },
   { label: 'Mail settings', href: '/settings/mail', icon: Mail },
   { label: 'Settings', href: '/settings', icon: Settings },

@@ -41,3 +41,7 @@ verify_jwt = false
 # Authenticates signed-in billing actions and verified Apple notifications independently.
 [functions.wrxs-appstore]
 verify_jwt = false
+
+# Authenticates the bearer session inside the handler; reads/writes through owner RLS.
+[functions.wrxs-meeting-summary]
+verify_jwt = false

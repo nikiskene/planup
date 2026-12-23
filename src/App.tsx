@@ -21,6 +21,7 @@ import Inbox from './pages/Inbox';
 import Tasks from './pages/Tasks';
 import TaskDetail from './pages/TaskDetail';
 import Notes from './pages/Notes';
+import Meetings from './pages/Meetings';
 import QR from './pages/QR';
 import Dues from './pages/Dues';
 import Shopping from './pages/Shopping';
@@ -100,6 +101,7 @@ function App() {
 
               {/* Core app */}
               <Route path="/tools/compress" element={<AppPage><Suspense fallback={<p role="status">Loading compression tool…</p>}><CompressFiles /></Suspense></AppPage>} />
+              <Route path="/meetings" element={<AppPage><Meetings /></AppPage>} />
               <Route path="/qr" element={<AppPage><QR /></AppPage>} />
               <Route
                 path="/inbox"
